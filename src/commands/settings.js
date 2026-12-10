@@ -11,19 +11,17 @@ const cmds = [
     g.prefix = args[0]; db.save();
   } },
   { name: 'perm', aliases: ['صلاحية', 'صلاحيات'], category: 'settings', async run({ msg, args, g, client }) {
-    const cmd = client.commands.get((args[0] || '').toLowerCase()) || client.aliasMap.get((args[0] || '').toLowerCase());
-    if (!cmd) throw usage(g, 'perm <الأمر> <@رتبة ...|clear>');
+    const key = (args[0] || '').toLowerCase(), cmd = client.commands.get(g.aliases[key] || key) || client.aliasMap.get(key);
+    if (!cmd) throw usage(g, 'perm <الأمر> <@الرتبة | clear>   (الرتبة مرة تضيف ومرة تحذف)');
     if (!args[1]) {
       const r = g.perms[cmd.name] || [];
       await send(msg, `**${cmd.name}** يستخدمه: ${r.length ? r.map(x => `<@&${x}>`).join(' ') : 'الأدمن فقط (افتراضي)'}`);
       return { silent: true };
     }
-    if (args[1] === 'clear' || args[1] === 'مسح') delete g.perms[cmd.name];
-    else {
-      const roles = args.slice(1).map(a => findRole(msg.guild, a)).filter(Boolean);
-      if (!roles.length) throw new UserError('ما لقيت الرتب.');
-      g.perms[cmd.name] = roles.map(r => r.id);
-    }
+    if (args[1] === 'clear' || args[1] === 'مسح') { delete g.perms[cmd.name]; db.save(); return; }
+    const role = findRole(msg.guild, args.slice(1).join(' ')); if (!role) throw new UserError('ما لقيت الرتبة.');
+    const list = g.perms[cmd.name] ||= []; toggle(list, role.id);
+    if (!list.length) delete g.perms[cmd.name];
     db.save();
   } },
   { name: 'highrole', aliases: ['رتبة-عليا', 'الرتبة-العليا'], category: 'settings', async run({ msg, args, g }) {
@@ -34,21 +32,20 @@ const cmds = [
     const r = findRole(msg.guild, args.join(' ')); if (!r) throw usage(g, 'setwarnrole <الرتبة>');
     g.warnRole = r.id; db.save();
   } },
-  { name: 'alias', aliases: ['اختصار', 'اختصارات'], category: 'settings', async run({ msg, args, g, client }) {
-    const [op, a, c] = args;
-    if (op === 'list' || op === 'عرض') {
-      const e = Object.entries(g.aliases); if (!e.length) throw new UserError('ما فيه اختصارات.');
-      await send(msg, '### الاختصارات\n' + e.map(([k, v]) => `\`${k}\` ← \`${v}\``).join('\n')); return { silent: true };
-    }
-    if ((op === 'add' || op === 'اضافة') && a && c) {
-      const cmd = client.commands.get(c.toLowerCase()) || client.aliasMap.get(c.toLowerCase());
-      if (!cmd) throw new UserError('الأمر غير موجود.');
-      g.aliases[a.toLowerCase()] = cmd.name;
-    } else if ((op === 'remove' || op === 'حذف') && a) {
-      if (!g.aliases[a.toLowerCase()]) throw new UserError('الاختصار غير موجود.');
-      delete g.aliases[a.toLowerCase()];
-    } else throw usage(g, 'alias add <الاختصار> <الأمر> | alias remove <الاختصار> | alias list');
-    db.save();
+  { name: 'alias', aliases: ['اختصار'], category: 'settings', async run({ args, g, client }) {
+    const short = (args[0] || '').toLowerCase(), key = (args[1] || '').toLowerCase();
+    const cmd = client.commands.get(key) || client.aliasMap.get(key);
+    if (!short || !cmd) throw usage(g, 'alias <الاختصار> <الأمر>');
+    if (client.commands.has(short) || client.aliasMap.has(short)) throw new UserError('هذا الاسم مستخدم لأمر ثاني.');
+    g.aliases[short] = cmd.name; db.save();
+  } },
+  { name: 'unalias', aliases: ['حذف-اختصار'], category: 'settings', async run({ args, g }) {
+    const k = (args[0] || '').toLowerCase(); if (!g.aliases[k]) throw new UserError('الاختصار غير موجود.');
+    delete g.aliases[k]; db.save();
+  } },
+  { name: 'aliases', aliases: ['الاختصارات'], category: 'settings', async run({ msg, g }) {
+    const e = Object.entries(g.aliases); if (!e.length) throw new UserError('ما فيه اختصارات.');
+    await send(msg, '### الاختصارات\n' + e.map(([k, v]) => `\`${k}\` ← \`${v}\``).join('\n')); return { silent: true };
   } },
   { name: 'setspecial', aliases: ['تحديد-رتبة-خاصة'], category: 'settings', async run({ msg, args, g }) {
     const k = args[0], r = findRole(msg.guild, args.slice(1).join(' '));

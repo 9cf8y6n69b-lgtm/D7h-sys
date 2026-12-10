@@ -4,7 +4,7 @@ const A = 'admin';
 
 async function target(msg, g, args, u, needReason = true) {
   const id = idOf(args[0]); const reason = args.slice(1).join(' ');
-  if (!id || (needReason && !reason)) throw usage(g, u);
+  if (!id) throw usage(g, u);
   return { id, reason: reason || 'بدون سبب', m: await getMember(msg.guild, id) };
 }
 const listWarns = (g, uid) => g.warns.filter(w => w.user === uid);
@@ -15,7 +15,7 @@ async function syncWarnRole(g, guild, uid) {
 
 module.exports = [
   { name: 'ban', aliases: ['باند', 'حظر'], category: A, async run({ msg, args, g }) {
-    const { id, reason, m } = await target(msg, g, args, 'ban <@العضو/ID> <السبب>');
+    const { id, reason, m } = await target(msg, g, args, 'ban <@العضو/ID> [السبب]');
     if (m) checkHierarchy(msg, m);
     else if (!(await msg.client.users.fetch(id).catch(() => null))) throw new UserError('ما لقيت العضو.');
     if (m) await dm(m.user, `تم حظرك من **${msg.guild.name}**\nالسبب: ${reason}`);
@@ -23,14 +23,14 @@ module.exports = [
     log(msg, 'ban', id, reason);
   } },
   { name: 'unban', aliases: ['فك-باند', 'فكباند'], category: A, async run({ msg, args, g }) {
-    const { id, reason } = await target(msg, g, args, 'unban <ID> <السبب>');
+    const { id, reason } = await target(msg, g, args, 'unban <ID> [السبب]');
     if (!(await msg.guild.bans.fetch(id).catch(() => null))) throw new UserError('العضو مو محظور.');
     await msg.guild.members.unban(id, `${msg.author.tag} | ${reason}`);
     log(msg, 'unban', id, reason);
   } },
   { name: 'timeout', aliases: ['تايم', 'تايمأوت', 'تايم-اوت'], category: A, async run({ msg, args, g }) {
-    const id = idOf(args[0]), ms = parseDuration(args[1]), reason = args.slice(2).join(' ');
-    if (!id || !ms || !reason) throw usage(g, 'timeout <@العضو> <المدة 10m/2h/1d> <السبب>');
+    const id = idOf(args[0]), ms = parseDuration(args[1]), reason = args.slice(2).join(' ') || 'بدون سبب';
+    if (!id || !ms) throw usage(g, 'timeout <@العضو> <المدة 10m/2h/1d> [السبب]');
     if (ms > 28 * 864e5) throw new UserError('أقصى مدة تايم أوت ٢٨ يوم.');
     const m = await getMember(msg.guild, id); if (!m) throw new UserError('ما لقيت العضو.');
     checkHierarchy(msg, m);
@@ -39,13 +39,13 @@ module.exports = [
     log(msg, 'timeout', id, reason, { duration: args[1] });
   } },
   { name: 'untimeout', aliases: ['فك-تايم', 'فكتايم'], category: A, async run({ msg, args, g }) {
-    const { id, reason, m } = await target(msg, g, args, 'untimeout <@العضو> <السبب>');
+    const { id, reason, m } = await target(msg, g, args, 'untimeout <@العضو> [السبب]');
     if (!m) throw new UserError('ما لقيت العضو.');
     await m.timeout(null, `${msg.author.tag} | ${reason}`).catch(() => { throw new UserError('ما قدرت أفك التايم أوت.'); });
     log(msg, 'untimeout', id, reason);
   } },
   { name: 'kick', aliases: ['طرد', 'كيك'], category: A, async run({ msg, args, g }) {
-    const { id, reason, m } = await target(msg, g, args, 'kick <@العضو> <السبب>');
+    const { id, reason, m } = await target(msg, g, args, 'kick <@العضو> [السبب]');
     if (!m) throw new UserError('ما لقيت العضو.');
     checkHierarchy(msg, m);
     await dm(m.user, `تم طردك من **${msg.guild.name}**\nالسبب: ${reason}`);
@@ -53,7 +53,7 @@ module.exports = [
     log(msg, 'kick', id, reason);
   } },
   { name: 'warn', aliases: ['تحذير', 'انذار'], category: A, async run({ msg, args, g }) {
-    const { id, reason, m } = await target(msg, g, args, 'warn <@العضو> <السبب>');
+    const { id, reason, m } = await target(msg, g, args, 'warn <@العضو> [السبب]');
     if (!m) throw new UserError('ما لقيت العضو.');
     checkHierarchy(msg, m);
     g.warns.push({ n: ++g.warnSeq, user: id, mod: msg.author.id, reason, at: Date.now() });
@@ -96,8 +96,9 @@ module.exports = [
     await m.setNickname(args.slice(1).join(' ') || null).catch(() => { throw new UserError('ما قدرت أغير الاسم.'); });
   } },
   { name: 'slowmode', aliases: ['سلومود'], category: A, async run({ msg, args, g }) {
-    const s = args[0] === 'off' ? 0 : parseDuration(args[0]) / 1000;
-    if (s === undefined || Number.isNaN(s) || s > 21600) throw usage(g, 'slowmode <5s/1m/off>');
+    const ms = args[0] === 'off' ? 0 : parseDuration(args[0]);
+    if (ms === null || ms > 21600000) throw usage(g, 'slowmode <5s/1m/off>   (الحد الأقصى 6 ساعات)');
+    const s = ms / 1000;
     await msg.channel.setRateLimitPerUser(s);
   } },
 ];
