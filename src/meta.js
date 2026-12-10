@@ -121,6 +121,7 @@ const META = {
   setclear: ['channels', 'مسح تلقائي للرسائل بعد مدة', [Ch('channel', 'الشات'), S('time', '10s أو 5m أو off')]],
   setecolor: ['channels', 'لون الإمبد وبطاقة XP', [S('color', '#ff0000')]],
   embed: ['channels', 'إرسال إمبد', [Ch('channel', 'الشات'), S('text', 'الكلام')]],
+  dashboard: ['settings', 'يرسل لك رابط دخول اللوحة بالخاص', []],
   // عام
   help: ['info', 'قائمة الأوامر مصنفة مع الشرح', []],
 };
