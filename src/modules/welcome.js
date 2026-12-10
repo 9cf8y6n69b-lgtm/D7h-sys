@@ -34,7 +34,7 @@ async function sendWelcome(member, inviter, report = false) {
   let file = null;
   try { file = await makeImage(member.user, g.welcome.pos); }
   catch (e) { console.error('[welcome] فشل رسم الصورة:', e); if (report) throw new UserError('فشل رسم الصورة: ' + e.message); }
-  const text = `**hey : <@${member.id}>\nBy : ${inviter ? `<@${inviter.id}>` : 'غير معروف'}\nWelcome Server ${member.guild.name}**`;
+  const text = `**hey : <@${member.id}>\nby : ${inviter ? `<@${inviter.id}>` : 'غير معروف'}\nWelcome server ${member.guild.name}**`;
   await ch.send({ content: text, files: file ? [file] : [], allowedMentions: { users: [member.id, ...(inviter ? [inviter.id] : [])] } })
     .catch(e => { console.error('[welcome] فشل الإرسال:', e); if (report) throw new UserError('ما قدرت أرسل في روم الترحيب: ' + e.message); });
 }

@@ -17,7 +17,7 @@ function page(client, key, p) {
 const EXAMPLES = {
   setstatus: 'streaming Norv', say: '#شات هلا والله', embed: '#شات هلا والله', timeout: '@عضو 10m', prison: '@عضو 30m',
   setclear: '#شات 10s', slowmode: '5s', setecolor: '#ff0000', setprefix: '?', rename: 'اسم-جديد', protect: 'spam on',
-  badword: 'add كلمة', autoreply: 'add السلام | وعليكم السلام', autoreact: '#شات all 🔥', alias: 'باند ban', perm: 'ban @رتبة',
+  badword: 'add كلمة', autoreply: 'add السلام | وعليكم السلام', autoreact: '#شات all <ايموجي>', alias: 'باند ban', perm: 'ban @رتبة',
   welcomepos: '196 306 292', setspecial: 'images @رتبة', ticketset: 'requests #شات', setlog: 'all #شات',
 };
 function exampleOf(c, g) {

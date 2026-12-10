@@ -63,7 +63,7 @@ async function interaction(i) {
   msg.content = args.join(' ');
   for (const x of cmd.opts) if (x.t === 'file') { const f = i.options.getAttachment(x.n); if (f) msg.attachments.set(f.id, f); }
   await exec(i.client, cmd, msg, args, db.guild(i.guildId));
-  if (!msg.done()) await i.editReply(card('تم ✅')).catch(() => {});
+  if (!msg.done()) await i.editReply(card('تم')).catch(() => {});
   return true;
 }
 

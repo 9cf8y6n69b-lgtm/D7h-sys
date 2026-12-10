@@ -4,21 +4,26 @@ const { card, row, btn, eph, imgFile, UserError, usage, findChannel, isHigh, sen
 
 const pad = n => String(n).padStart(4, '0');
 const staffOf = (member, g, t) => {
-  const cat = g.tickets.cats.find(c => c.id === t.cat);
-  return isHigh(member, g) || member.permissions.has('Administrator') || t.claimer === member.id || !!cat?.roles.some(r => member.roles.cache.has(r));
+  const cat = findCat(g.tickets, t.cat);
+  return isHigh(member, g) || member.permissions.has('Administrator') || t.claimer === member.id || staffRoles(g, cat).some(r => member.roles.cache.has(r));
 };
+// القسم ممكن يكون قسم فتح أو قسم تحويل
+const findCat = (T, id) => [...T.cats, ...(T.transfers || [])].find(c => c.id === id);
+// رتب الإدارة العامة + رتب القسم
+const staffRoles = (g, c) => [...new Set([...(g.tickets.staffRoles || []), ...(c?.roles || [])])];
+const VIEW = { ViewChannel: true, SendMessages: true, ReadMessageHistory: true, AttachFiles: true };
 const catRoles = c => c.roles.map(r => `<@&${r}>`).join(' ');
 // كل الصور تنرسل كصورة عادية مرفقة بدون ايمبيد
 const tkImg = (g, key, def, name) => imgFile(g.tickets[key] || def, name);
 
-function channelRows() {
-  return [row(btn('tk:rename', 'اسم', 'rename'), btn('tk:summon', 'استدعاء', 'summon'), btn('tk:transfer', 'تحويل', 'transfer'),
+function channelRows(claimed = false) {
+  return [row(btn('tk:claimin', 'قبول', 'claim', claimed)), row(btn('tk:rename', 'اسم', 'rename'), btn('tk:summon', 'استدعاء', 'summon'), btn('tk:transfer', 'تحويل', 'transfer'),
     btn('tk:transcript', 'نسخة', 'transcript'), btn('tk:close', 'اغلاق', 'close'))];
 }
 // رسالة الطلبات: رسالة فوق + صورة تحتها (عادية)
 function requestMsg(g, t, cat, ch, claimedBy, withFile = true) {
-  const content = `**صاحب التكت :** <@${t.owner}>\n**اسم التكت :** ${cat.name}\n**رقم التكت :** ${pad(t.num)}\n**متى فتح التكت :** <t:${Math.floor(t.at / 1e3)}:F>\n**الروم :** <#${ch}>\n\n${claimedBy ? `تم الاستلام بواسطة <@${claimedBy}>` : catRoles(cat)}`;
-  const m = { content, components: [row(btn(`tk:claim:${ch}`, 'قبول', 'claim', !!claimedBy))], allowedMentions: { roles: cat.roles, users: [] } };
+  const content = `**صاحب التكت :** <@${t.owner}>\n**اسم التكت :** ${cat.name}\n**رقم التكت :** ${pad(t.num)}\n**متى فتح التكت :** <t:${Math.floor(t.at / 1e3)}:F>\n**الروم :** <#${ch}>\n\n${claimedBy ? `تم الاستلام بواسطة <@${claimedBy}>` : staffRoles(g, cat).map(r => `<@&${r}>`).join(' ')}`;
+  const m = { content, components: [row(btn(`tk:claim:${ch}`, 'قبول', 'claim', !!claimedBy))], allowedMentions: { roles: staffRoles(g, cat), users: [] } };
   if (withFile) m.files = [tkImg(g, 'requestImage', 'ticket-cover.png', 'ticket.png')];
   return m;
 }
@@ -61,16 +66,21 @@ async function openTicket(i, catId) {
   await i.editReply(v2(`تم فتح تكتك: <#${ch.id}>`));
 }
 
-async function claim(i, chId) {
+async function claim(i, chId, inside = false) {
   const g = db.guild(i.guildId), t = g.tickets.open[chId], ch = i.guild.channels.cache.get(chId);
   if (!t || !ch) return i.reply(eph('التكت ما عاد موجود.'));
   if (t.claimer) return i.reply(eph(`التكت مستلم من <@${t.claimer}>`));
-  if (!staffOf(i.member, g, t)) return i.reply(eph('ما عندك صلاحية استلام هذا القسم.'));
+  if (!staffOf(i.member, g, t) || i.user.id === t.owner) return i.reply(eph('ما عندك صلاحية استلام هذا القسم.'));
   t.claimer = i.user.id; db.save();
-  await ch.permissionOverwrites.edit(i.user.id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true, AttachFiles: true });
-  const cat = g.tickets.cats.find(c => c.id === t.cat);
-  await i.update(requestMsg(g, t, cat, chId, i.user.id, false));
-  ch.send({ content: `<@${i.user.id}> استلم تكتك <@${t.owner}>`, allowedMentions: { users: [t.owner, i.user.id] } }).catch(() => {});
+  const cat = findCat(g.tickets, t.cat);
+  if (inside) {
+    await i.update({ components: channelRows(true) });
+    const reqCh = t.req && i.guild.channels.cache.get(t.req.ch);
+    const rm = reqCh && await reqCh.messages.fetch(t.req.msg).catch(() => null);
+    if (rm) rm.edit(requestMsg(g, t, cat, chId, i.user.id, false)).catch(() => {});
+  } else await i.update(requestMsg(g, t, cat, chId, i.user.id, false));
+  await ch.permissionOverwrites.edit(i.user.id, VIEW).catch(() => {});
+  ch.send({ content: `تم قبول التكت من قبل الاداري <@${i.user.id}>\n<@${t.owner}>`, allowedMentions: { users: [t.owner, i.user.id] } }).catch(() => {});
 }
 
 async function interaction(i) {
@@ -79,6 +89,7 @@ async function interaction(i) {
   const [, act, arg] = id.split(':');
   if (act === 'open') { await openTicket(i, i.isStringSelectMenu() ? i.values[0] : arg); return true; }
   if (act === 'claim') { await claim(i, arg); return true; }
+  if (act === 'claimin') { await claim(i, i.channelId, true); return true; }
   if (!t) { await i.reply(eph('هذا مو روم تكت.')); return true; }
   const isStaff = staffOf(i.member, g, t);
   if (act === 'renamem') { // مودال
@@ -88,8 +99,10 @@ async function interaction(i) {
   }
   if (act === 'transferto') {
     if (!isStaff) return i.reply(eph('للإدارة فقط.')), true;
-    const cat = T.cats.find(c => c.id === i.values[0]); if (!cat) return i.update(v2('القسم غير موجود.')), true;
+    const cat = findCat(T, i.values[0]); if (!cat) return i.update(v2('القسم غير موجود.')), true;
     if (t.claimer) await i.channel.permissionOverwrites.delete(t.claimer).catch(() => {});
+    // تنظيف تكتات انفتحت بالنسخة السابقة وكانت الرتب تشوفها
+    for (const r of staffRoles(g, findCat(T, t.cat))) await i.channel.permissionOverwrites.delete(r).catch(() => {});
     t.cat = cat.id; t.claimer = null;
     const old = t.req && i.guild.channels.cache.get(t.req.ch)?.messages.fetch(t.req.msg).catch(() => null);
     const om = old && await old; if (om) om.edit({ content: `تم تحويل هذا التكت إلى قسم **${cat.name}**`, components: [], allowedMentions: { parse: [] } }).catch(() => {});
@@ -110,14 +123,14 @@ async function interaction(i) {
     await i.reply(eph('تم استدعاء العضو.')); return true;
   }
   if (act === 'transfer') {
-    const opts = T.cats.filter(c => c.id !== t.cat); if (!opts.length) return i.reply(eph('ما فيه أقسام ثانية.')), true;
+    const opts = [...(T.transfers || []), ...T.cats].filter(c => c.id !== t.cat).slice(0, 25); if (!opts.length) return i.reply(eph('ما فيه أقسام ثانية.')), true;
     const sel = new StringSelectMenuBuilder().setCustomId('tk:transferto').setPlaceholder('اختر القسم').addOptions(opts.map(c => ({ label: c.name.slice(0, 100), value: c.id })));
     await i.reply({ ...card('حول التكت إلى:', { rows: [row(sel)], flags: MessageFlags.Ephemeral }) }); return true;
   }
   if (act === 'transcript') { await i.deferReply({ flags: MessageFlags.Ephemeral }); await i.editReply({ files: [await transcript(i.channel)], content: 'نسخة المحادثة:' }).catch(() => i.editReply(v2('ما قدرت أجهز النسخة.'))); return true; }
   if (act === 'close') {
     await i.reply(eph('سيتم إغلاق التكت خلال ٥ ثواني...'));
-    const file = await transcript(i.channel), log = i.guild.channels.cache.get(T.log), cat = T.cats.find(c => c.id === t.cat);
+    const file = await transcript(i.channel), log = i.guild.channels.cache.get(T.log), cat = findCat(T, t.cat);
     if (log) log.send({ content: `**تم إغلاق تكت ${pad(t.num)}**\nصاحب التكت: <@${t.owner}>\nالقسم: ${cat?.name || '-'}\nالمستلم: ${t.claimer ? `<@${t.claimer}>` : 'لا يوجد'}\nأغلقه: <@${i.user.id}>`, files: [file], allowedMentions: { parse: [] } }).catch(() => {});
     const req = t.req && i.guild.channels.cache.get(t.req.ch);
     const rm = req && await req.messages.fetch(t.req.msg).catch(() => null); if (rm) rm.edit({ content: `تم إغلاق التكت ${pad(t.num)} بواسطة <@${i.user.id}>`, components: [], allowedMentions: { parse: [] } }).catch(() => {});
@@ -137,7 +150,7 @@ const commands = [
       comp = rows;
     } else {
       const sel = new StringSelectMenuBuilder().setCustomId('tk:open').setPlaceholder('اختر القسم').addOptions(T.cats.slice(0, 25).map(c => {
-        const o = { label: c.name.slice(0, 100), value: c.id }; if (c.desc) o.description = c.desc.slice(0, 100); if (c.emoji) o.emoji = c.emoji; return o; }));
+        const o = { label: c.name.slice(0, 100), value: c.id }; if (c.desc) o.description = c.desc.slice(0, 100); const e = c.emoji || require('../utils').emo('ticket'); if (e) o.emoji = e; return o; }));
       comp = [row(sel)];
     }
     await ch.send({ files: [tkImg(g, 'panelImage', 'ticket-cover.png', 'ticket.png')], components: comp });

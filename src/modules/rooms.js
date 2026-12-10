@@ -1,6 +1,6 @@
 // أوامر الرومات
 const db = require('../db');
-const { UserError, usage, findChannel, parseDuration, card, send } = require('../utils');
+const { UserError, usage, findChannel, parseDuration, card, send, react, icon } = require('../utils');
 
 const isImg = a => a.contentType?.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(a.name || '');
 const toggle = (a, v) => { const i = a.indexOf(v); i < 0 ? a.push(v) : a.splice(i, 1); return i < 0; };
@@ -73,16 +73,16 @@ function init(client) {
     const img = msg.attachments.some(isImg);
     if ((r.pic.includes(id) || r.avt.includes(id)) && !img && !msg.member.permissions.has('Administrator')) return msg.delete().catch(() => {});
     if (r.avt.includes(id) && !g.autoline.channels.includes(id)) msg.channel.send({ files: [require('./automation').lineFile(g)] }).catch(() => {});
-    if (r.feed.includes(id)) await msg.react('⭐').catch(() => {});
-    if (r.abs.includes(id)) for (const e of ['✅', '❌']) await msg.react(e).catch(() => {});
+    if (r.feed.includes(id)) await react(msg, 'star');
+    if (r.abs.includes(id)) for (const e of ['accept', 'decline']) await react(msg, e);
     // روم القصايد: البوت يعيد القصيدة ببطاقة مرتبة باسم كاتبها ثم الخط
     if (r.feel.includes(id) && msg.content && msg.content.length <= 3500 && !msg.attachments.size) {
-      const p = card(`### ✒️ قصيدة\n${msg.content}\n\n-# بقلم <@${msg.author.id}>`);
+      const p = card(`### ${icon('pen')} قصيدة\n${msg.content}\n\n-# بقلم <@${msg.author.id}>`);
       if (g.color) p.components[0].setAccentColor(parseInt(g.color.slice(1), 16));
       const sent = await msg.channel.send(p).catch(() => null);
       if (sent) {
         msg.delete().catch(() => {});
-        await sent.react('❤️').catch(() => {});
+        await react(sent, 'heart');
         await msg.channel.send({ files: [require('./automation').lineFile(g)] }).catch(() => {});
       }
     }
