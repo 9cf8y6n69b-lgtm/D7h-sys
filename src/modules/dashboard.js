@@ -20,7 +20,7 @@ function init(client) {
   app.use('/assets', express.static(path.join(__dirname, '..', '..', 'assets')));
   app.get('/', (_, r) => r.sendFile(path.join(__dirname, '..', '..', 'public', 'index.html')));
   app.post('/api/login', (q, r) => {
-    if (q.body.password !== process.env.DASH_PASSWORD) return r.status(401).json({ error: 'كلمة المرور خطأ' });
+    if (String(q.body?.password || '').trim() !== process.env.DASH_PASSWORD.trim()) return r.status(401).json({ error: 'كلمة المرور خطأ' });
     const t = crypto.randomUUID(); sessions.add(t); r.json({ token: t });
   });
   app.use('/api', (q, r, n) => sessions.has(q.headers['x-token']) ? n() : r.status(401).json({ error: 'unauth' }));

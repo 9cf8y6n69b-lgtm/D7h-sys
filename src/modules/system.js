@@ -4,7 +4,7 @@ const { AttachmentBuilder, ActivityType } = require('discord.js');
 const db = require('../db');
 const { StringSelectMenuBuilder } = require('discord.js');
 const { card, row, eph, imgFile, emo, UserError, usage, findChannel, send } = require('../utils');
-const { META, CATS, optsUsage } = require('../meta');
+const { CATS } = require('../meta');
 
 const ROOT = path.join(__dirname, '..', '..');
 const TYPES = { playing: ActivityType.Playing, streaming: ActivityType.Streaming, watching: ActivityType.Watching, listening: ActivityType.Listening, competing: ActivityType.Competing };
@@ -80,17 +80,7 @@ function init(client) {
     if (!fs.existsSync(db.FILE) && await pullDb(client).catch(() => false)) console.log('تم استرجاع الإعدادات من النسخة الاحتياطية');
     applyStatus(client);
     let last = 0, tm; // نسخة تلقائية بعد أي تعديل (حد أدنى ٥ دقايق)
-    db.onSave(() => { clearTimeout(tm); tm = setTimeout(() => { last = Date.now(); pushDb(client); }, Math.max(60000, 300000 - (Date.now() - last))); tm.unref?.(); });
+    db.onSave(() => { if (tm) return; tm = setTimeout(() => { tm = null; last = Date.now(); pushDb(client); }, Math.max(60000, 300000 - (Date.now() - last))); tm.unref?.(); });
   });
 }
-async function interaction(i) {
-  if (!i.isStringSelectMenu() || i.customId !== 'help:cat') return false;
-  const key = i.values[0], g = db.guild(i.guildId), list = [...i.client.commands.values()].filter(c => c.category === key);
-  const body = list.map(c => {
-    const al = (c.aliases || []).slice(0, 2).map(a => `\`${a}\``).join(' ');
-    return `**${c.name}** — ${c.desc || '-'}\n\`${optsUsage(c.name, g.prefix)}\`${al ? `  |  اختصار: ${al}` : ''}`;
-  }).join('\n\n');
-  await i.reply(eph(`## ${CATS[key]}\n${body}\n\n-# تقدر تستخدمها بالبادئة \`${g.prefix}\` أو بالسلاش \`/\``));
-  return true;
-}
-module.exports = { commands, init, interaction };
+module.exports = { commands, init };

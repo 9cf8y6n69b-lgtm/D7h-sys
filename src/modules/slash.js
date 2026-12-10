@@ -10,7 +10,7 @@ const MT = { user: id => `<@${id}>`, role: id => `<@&${id}>`, channel: id => `<#
 function build(client) {
   const out = [];
   for (const c of client.commands.values()) {
-    if (!c.opts || !c.desc) continue;
+    if (c.noSlash || !c.opts || !c.desc) continue;
     const opts = [...c.opts.filter(x => x.r), ...c.opts.filter(x => !x.r)].map(x => {
       const d = { type: TYPE[x.t], name: x.n, description: (x.d || x.n).slice(0, 100), required: !!x.r };
       if (x.ch) d.choices = x.ch.map(([value, name]) => ({ name, value }));

@@ -53,7 +53,7 @@ function init(client) {
     if (!msg.guild || msg.author.id === client.user.id) return;
     const g = db.guild(msg.guildId), hasImg = msg.attachments.some(isImg);
     // خط تلقائي (صورة عادية بدون ايمبيد)
-    if (g.autoline.channels.includes(msg.channelId)) msg.channel.send({ files: [lineFile(g)] }).catch(() => {});
+    if (g.autoline.channels.includes(msg.channelId) && !(g.rooms.feel.includes(msg.channelId))) msg.channel.send({ files: [lineFile(g)] }).catch(() => {});
     // رياكشن تلقائي
     const ar = g.autoreact[msg.channelId];  // المفاتيح المؤقتة من الداشبورد (_new..) تتجاهل تلقائياً
     if (ar && !msg.author.bot) {
@@ -63,6 +63,7 @@ function init(client) {
     // ردود تلقائية: اول تطابق فقط، wildcard = الكلمة داخل الرسالة
     if (msg.author.bot || !msg.content || msg.content.startsWith(g.prefix)) return;
     const text = norm(msg.content);
+    if (g.rooms.rchat.length && !g.rooms.rchat.includes(msg.channelId)) return;
     const hit = g.autoreplies.find(a => a.t && (a.w ? text.includes(norm(a.t)) : text === norm(a.t)));
     if (!hit) return;
     const k = msg.channelId + hit.t; if (Date.now() - (cool.get(k) || 0) < 3000) return; cool.set(k, Date.now());
@@ -71,4 +72,4 @@ function init(client) {
     msg.reply({ content: out, allowedMentions: { users: [msg.author.id], repliedUser: false } }).catch(() => {});
   });
 }
-module.exports = { commands, init };
+module.exports = { commands, init, lineFile };
