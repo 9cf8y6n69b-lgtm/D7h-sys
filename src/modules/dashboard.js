@@ -132,8 +132,7 @@ function init(client) {
   app.put('/api/bot', (q, r) => {
     const { type, text, url } = q.body;
     db.global().status = type && text ? { type, text, url } : null; db.save();
-    const T = { playing: 0, streaming: 1, listening: 2, watching: 3, competing: 5 };
-    client.user.setPresence({ status: 'online', activities: type && text ? [{ name: text, type: T[type], ...(type === 'streaming' ? { url } : {}) }] : [] });
+    require('./system').applyStatus(client);
     r.json({ ok: true });
   });
   app.listen(process.env.PORT || 3000, () => console.log(`لوحة التحكم: http://localhost:${process.env.PORT || 3000}`));

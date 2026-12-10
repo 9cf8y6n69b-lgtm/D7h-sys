@@ -14,11 +14,20 @@ function page(client, key, p) {
     new ButtonBuilder().setCustomId(`h:page:${key}:${n}`).setLabel(t).setStyle(ButtonStyle.Secondary).setDisabled(n < 0 || n >= total))));
   return card(`## ${CATS[key]}\n${list.map(c => `• \`${c.name}\` — ${c.desc || '-'}`).join('\n')}\n-# صفحة ${p + 1}/${total} • اختر أمر من القائمة لعرضه وتعديله`, { rows });
 }
+const EXAMPLES = {
+  setstatus: 'streaming Norv', say: '#شات هلا والله', embed: '#شات هلا والله', timeout: '@عضو 10m', prison: '@عضو 30m',
+  setclear: '#شات 10s', slowmode: '5s', setecolor: '#ff0000', setprefix: '?', rename: 'اسم-جديد', protect: 'spam on',
+  badword: 'add كلمة', autoreply: 'add السلام | وعليكم السلام', autoreact: '#شات all 🔥', alias: 'باند ban', perm: 'ban @رتبة',
+  welcomepos: '196 306 292', setspecial: 'images @رتبة', ticketset: 'requests #شات', setlog: 'all #شات',
+};
+function exampleOf(c, g) {
+  const rest = EXAMPLES[c.name] ?? (c.opts || []).filter(o => o.r).map(o => SAMPLE[o.t] || o.ch?.[0][0] || o.d.split(' ')[0]).join(' ');
+  return `${g.prefix}${c.name} ${rest}`.trim();
+}
 function details(client, g, name, edit) {
   const c = client.commands.get(name), roles = g.perms[name] || [];
-  const example = (c.opts || []).filter(o => o.r).map(o => SAMPLE[o.t] || o.ch?.[0][0] || o.d.split(' ')[0]).join(' ');
   const al = [...(c.aliases || []), ...Object.keys(g.aliases).filter(k => g.aliases[k] === name)];
-  const text = `## ${name}\n${c.desc || ''}\n\n**الطريقة**\n\`${optsUsage(name, g.prefix).trim()}\`\n**مثال**\n\`${`${g.prefix}${name} ${example}`.trim()}\`\n**الاختصارات:** ${al.join('، ') || 'لا يوجد'}\n**يستخدمه:** ${c.public ? 'الكل' : roles.length ? roles.map(r => `<@&${r}>`).join(' ') : 'الأدمن فقط'}`;
+  const text = `## ${name}\n${c.desc || ''}\n\n**الطريقة**\n\`${optsUsage(name, g.prefix).trim()}\`\n**مثال**\n\`${exampleOf(c, g)}\`\n**الاختصارات:** ${al.join('، ') || 'لا يوجد'}\n**يستخدمه:** ${c.public ? 'الكل' : roles.length ? roles.map(r => `<@&${r}>`).join(' ') : 'الأدمن فقط'}`;
   const rows = edit && !c.public ? [
     row(new RoleSelectMenuBuilder().setCustomId(`h:roles:${name}`).setPlaceholder('حدد الرتب المسموح لها').setMinValues(0).setMaxValues(10)),
     row(new ButtonBuilder().setCustomId(`h:alias:${name}`).setLabel('إضافة اختصار').setStyle(ButtonStyle.Secondary)),
@@ -44,4 +53,4 @@ async function interaction(i) {
   }
   return true;
 }
-module.exports = { interaction };
+module.exports = { interaction, exampleOf };

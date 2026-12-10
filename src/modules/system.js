@@ -11,8 +11,9 @@ const TYPES = { playing: ActivityType.Playing, streaming: ActivityType.Streaming
 const AR = { لعب: 'playing', بث: 'streaming', مشاهدة: 'watching', استماع: 'listening', منافسة: 'competing' };
 
 function applyStatus(client) {
-  const s = db.global().status; if (!s) return;
-  client.user.setPresence({ status: 'online', activities: [{ name: s.text, type: TYPES[s.type], ...(s.type === 'streaming' ? { url: s.url } : {}) }] });
+  const s = db.global().status;
+  const activities = s ? [{ name: s.text, type: TYPES[s.type], ...(s.type === 'streaming' && s.url ? { url: s.url } : {}) }] : [];
+  client.user?.setPresence({ status: 'online', activities });
 }
 async function backupCh(client) { const id = process.env.BACKUP_CHANNEL_ID; return id ? client.channels.fetch(id).catch(() => null) : null; }
 async function pushDb(client) {
@@ -46,13 +47,20 @@ const commands = [
     if (!ch || !text) throw usage(g, 'say <#الروم> <الكلام>');
     await ch.send({ content: text, allowedMentions: { parse: [] } }).catch(() => { throw new UserError('ما قدرت أرسل في هذا الروم.'); });
   } },
-  { name: 'setstatus', aliases: ['حالة-البوت'], category: 'settings', async run({ args, g, client }) {
-    const t = AR[args[0]] || args[0];
-    if (args[0] === 'off') { db.global().status = null; client.user.setPresence({ activities: [] }); db.save(); return; }
-    if (!TYPES[t] || !args[1]) throw usage(g, 'setstatus <playing|streaming|watching|listening|competing|off> <النص> [رابط البث لـ streaming]');
-    let url; const last = args[args.length - 1];
-    if (t === 'streaming') { if (!/^https?:\/\/(www\.)?(twitch\.tv|youtube\.com)/.test(last)) throw new UserError('البث يحتاج رابط تويتش أو يوتيوب في آخر الأمر.'); url = last; args = args.slice(0, -1); }
-    db.global().status = { type: t, text: args.slice(1).join(' '), url }; db.save(); applyStatus(client);
+  { name: 'setstatus', aliases: ['حالة-البوت', 'status'], category: 'settings', async run({ msg, args, g, client }) {
+    // سطر واحد فقط، ولو ما كتبت النوع يعتبره "يلعب"
+    const cut = args.findIndex((a, i) => i && a.startsWith(g.prefix));
+    if (cut > 0) args = args.slice(0, cut);
+    if (!args.length) throw usage(g, 'setstatus');
+    const word = args[0].toLowerCase();
+    if (['off', 'ايقاف', 'إيقاف'].includes(word)) { db.global().status = null; applyStatus(client); db.save(); return; }
+    const known = AR[word] || (TYPES[word] !== undefined ? word : null);
+    const type = known || 'playing';
+    let rest = known ? args.slice(1) : args, url = rest.find(a => /^https?:\/\//i.test(a));
+    rest = rest.filter(a => a !== url);
+    if (type === 'streaming' && !/(twitch\.tv|youtube\.com|youtu\.be)/i.test(url || '')) url = 'https://www.twitch.tv/discord';
+    db.global().status = { type, text: rest.join(' ') || msg.guild.name, url: type === 'streaming' ? url : '' };
+    db.save(); applyStatus(client);
   } },
   { name: 'addemoji', aliases: ['ايموجي', 'اضافة-ايموجي'], category: 'settings', async run({ msg, args, g }) {
     const found = [...msg.content.matchAll(/<(a?):(\w+):(\d+)>/g)].map(m => ({ name: m[2], url: `https://cdn.discordapp.com/emojis/${m[3]}.${m[1] ? 'gif' : 'png'}?size=128` }));
@@ -79,8 +87,11 @@ function init(client) {
   client.once(require('discord.js').Events.ClientReady, async () => {
     if (!fs.existsSync(db.FILE) && await pullDb(client).catch(() => false)) console.log('تم استرجاع الإعدادات من النسخة الاحتياطية');
     applyStatus(client);
+    // الحالة تروح اذا انقطع الاتصال ورجع، فنعيدها
+    client.on('shardResume', () => applyStatus(client)); client.on('shardReady', () => applyStatus(client));
+    setInterval(() => applyStatus(client), 15 * 60000).unref();
     let last = 0, tm; // نسخة تلقائية بعد أي تعديل (حد أدنى ٥ دقايق)
     db.onSave(() => { if (tm) return; tm = setTimeout(() => { tm = null; last = Date.now(); pushDb(client); }, Math.max(60000, 300000 - (Date.now() - last))); tm.unref?.(); });
   });
 }
-module.exports = { commands, init };
+module.exports = { commands, init, applyStatus };
