@@ -1,4 +1,4 @@
-const { UserError, idOf, getMember, findRole, findChannel, checkRole, usage, send } = require('../utils');
+const { UserError, idOf, getMember, findRole, findChannel, checkRole, usage, send, icon } = require('../utils');
 const db = require('../db');
 
 const toggle = (arr, v) => { const i = arr.indexOf(v); i < 0 ? arr.push(v) : arr.splice(i, 1); return i < 0; };
@@ -64,7 +64,7 @@ const cmds = [
   { name: 'protect', aliases: ['حماية'], category: 'protection', async run({ msg, args, g }) {
     const [f, s, n] = args;
     if (!f) {
-      await send(msg, '### الحماية\n' + Object.entries(FEATURES).map(([k, v]) => `${g.protect[k].on ? '🟢' : '🔴'} **${v}** — \`${k}\``).join('\n')
+      await send(msg, '### الحماية\n' + Object.entries(FEATURES).map(([k, v]) => `${icon(g.protect[k].on ? 'on' : 'off')} **${v}** — \`${k}\``).join('\n')
         + `\n\nالتشغيل: \`${g.prefix}protect <الاسم> on|off\``); return { silent: true };
     }
     if (!FEATURES[f]) throw new UserError('اسم الحماية غير صحيح: ' + Object.keys(FEATURES).join(' / '));
