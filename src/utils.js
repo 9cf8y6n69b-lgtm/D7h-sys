@@ -47,16 +47,20 @@ function findRole(guild, s) {
   if (!s) return null;
   const m = /^<@&(\d{15,20})>$|^(\d{15,20})$/.exec(s);
   if (m) return guild.roles.cache.get(m[1] || m[2]) || null;
-  return guild.roles.cache.find(r => r.name === s) || null;
+  const n = s.replace(/^@/, '').toLowerCase();
+  return guild.roles.cache.find(r => r.name.toLowerCase() === n) || null;
 }
 function findChannel(guild, s) {
   const m = /^<#(\d{15,20})>$|^(\d{15,20})$/.exec(s || '');
   return m ? guild.channels.cache.get(m[1] || m[2]) || null : null;
 }
 function parseDuration(s) {
-  const m = /^(\d+)(s|m|h|d|w)$/i.exec(s || '');
+  // 10 = عشر دقايق ، وتقبل 10m / 10M / 10د / 2س / 1يوم
+  const m = /^(\d+)\s*(s|m|h|d|w|ث|د|دقيقة|دقيقه|س|ساعة|ساعه|ي|يوم)?$/i.exec(s || '');
   if (!m) return null;
-  return +m[1] * { s: 1e3, m: 6e4, h: 36e5, d: 864e5, w: 6048e5 }[m[2].toLowerCase()];
+  const k = (m[2] || 'm').toLowerCase();
+  const unit = { s: 1e3, ث: 1e3, m: 6e4, د: 6e4, دقيقة: 6e4, دقيقه: 6e4, h: 36e5, س: 36e5, ساعة: 36e5, ساعه: 36e5, d: 864e5, ي: 864e5, يوم: 864e5, w: 6048e5 }[k];
+  return +m[1] * unit;
 }
 const fmtDur = ms => { const m = Math.ceil(ms / 60000); return m >= 1440 ? `${Math.floor(m / 1440)} يوم` : m >= 60 ? `${Math.floor(m / 60)} ساعة` : `${m} دقيقة`; };
 function checkHierarchy(msg, t) {
