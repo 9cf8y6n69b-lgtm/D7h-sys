@@ -32,6 +32,8 @@ const defaults = () => ({
   autoreact: {},
   custom: { room: null, anchor: null, map: {} },
   leftRoles: {},
+  color: null, xp: {},
+  rooms: { pic: [], avt: [], rchat: [], feed: [], feel: [], abs: [], clear: {} },
 });
 function guild(id) {
   if (!data[id]) data[id] = {};

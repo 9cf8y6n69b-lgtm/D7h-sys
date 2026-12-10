@@ -11,7 +11,7 @@ const LOGGED = ['admin', 'roles', 'channels', 'voice', 'messages', 'jail', 'prot
 
 // تنفيذ موحد: يستخدمه امر البادئة وامر السلاش
 async function exec(client, cmd, msg, args, g) {
-  if (!allowed(msg.member, cmd, g)) return fail(msg, 'ما عندك صلاحية لاستخدام هذا الأمر.');
+  if (!cmd.public && !allowed(msg.member, cmd, g)) return fail(msg, 'ما عندك صلاحية لاستخدام هذا الأمر.');
   try {
     const r = await cmd.run({ msg, args, client, g, db });
     if (LOGGED.includes(cmd.category)) client.emit('cmdUsed', { guild: msg.guild, user: msg.author, cmd: cmd.name, channel: msg.channel, args: args.join(' ') });
