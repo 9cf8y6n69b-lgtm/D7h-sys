@@ -4,7 +4,7 @@ const { Collection } = require('discord.js');
 const db = require('../db');
 const { TYPES } = require('./logs');
 const { CATS, META, buildArgs } = require('../meta');
-const { UserError, fmtDur } = require('../utils');
+const { UserError, fmtDur, owners } = require('../utils');
 
 const ROOTS = ['prefix', 'perms', 'aliases', 'highRole', 'warnRole', 'special', 'protect', 'logs', 'welcome', 'autoreplies', 'blacklist', 'tickets', 'prison', 'autoline', 'autoreact', 'custom'];
 const BLOCK = ['tickets.open', 'tickets.seq', 'prison.jailed', 'blacklist.list', 'custom.map'];
@@ -13,6 +13,16 @@ const textOf = o => {
   try { return ((o.components || []).map(c => walk(c.toJSON ? c.toJSON() : c)).join('\n') || o.content || '').trim(); } catch { return ''; }
 };
 
+const codes = new Map(); // رابط دخول لمرة وحدة -> وقت الانتهاء
+const commands = [{ name: 'dashboard', aliases: ['لوحة', 'داشبورد'], category: 'settings', noSlash: true, async run({ msg }) {
+  if (!owners.includes(msg.author.id) && msg.author.id !== msg.guild.ownerId) throw new UserError('هذا الأمر لمالك البوت فقط.');
+  const base = (process.env.DASH_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
+  if (!base || !process.env.DASH_PASSWORD) throw new UserError('حط DASH_PASSWORD و DASH_URL (رابط اللوحة) في المتغيرات.');
+  const code = crypto.randomUUID(); codes.set(code, Date.now() + 5 * 60000);
+  await msg.author.send({ content: `رابط دخول اللوحة (مرة وحدة، ٥ دقايق، لا ترسله لأحد):\n<${base}/#login=${code}>` })
+    .catch(() => { throw new UserError('افتح الخاص عشان أرسل لك الرابط.'); });
+} }];
+
 function init(client) {
   if (!process.env.DASH_PASSWORD) return console.log('لوحة التحكم معطلة (ضع DASH_PASSWORD في .env)');
   const app = express(), sessions = new Set();
@@ -20,7 +30,8 @@ function init(client) {
   app.use('/assets', express.static(path.join(__dirname, '..', '..', 'assets')));
   app.get('/', (_, r) => r.sendFile(path.join(__dirname, '..', '..', 'public', 'index.html')));
   app.post('/api/login', (q, r) => {
-    if (String(q.body?.password || '').trim() !== process.env.DASH_PASSWORD.trim()) return r.status(401).json({ error: 'كلمة المرور خطأ' });
+    const exp = codes.get(q.body?.code); codes.delete(q.body?.code);
+    if (!(exp > Date.now()) && String(q.body?.password || '').trim() !== process.env.DASH_PASSWORD.trim()) return r.status(401).json({ error: 'كلمة المرور خطأ' });
     const t = crypto.randomUUID(); sessions.add(t); r.json({ token: t });
   });
   app.use('/api', (q, r, n) => sessions.has(q.headers['x-token']) ? n() : r.status(401).json({ error: 'unauth' }));
@@ -127,4 +138,4 @@ function init(client) {
   });
   app.listen(process.env.PORT || 3000, () => console.log(`لوحة التحكم: http://localhost:${process.env.PORT || 3000}`));
 }
-module.exports = { init };
+module.exports = { commands, init };
