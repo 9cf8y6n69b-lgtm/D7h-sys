@@ -28,7 +28,7 @@ const defaults = () => ({
   blacklist: { role: null, list: [], exemptUsers: [], exemptRoles: [] },
   tickets: { mode: 'select', category: null, requests: null, log: null, seq: 0, cats: [], open: {}, panelImage: '', insideImage: '', requestImage: '' },
   prison: { role: null, voice: null, jailed: {} },
-  autoline: { channels: [], image: '' },
+  autoline: { channels: [], image: '', preset: 'divider' },
   autoreact: {},
   custom: { room: null, anchor: null, map: {} },
   leftRoles: {},

@@ -2,6 +2,7 @@ require('dotenv').config();
 const { Client, GatewayIntentBits: I, Partials, Events } = require('discord.js');
 const fs = require('fs'), path = require('path');
 const { loadEmojis, eph } = require('./utils');
+const { META } = require('./meta');
 
 const client = new Client({
   intents: [I.Guilds, I.GuildMembers, I.GuildMessages, I.MessageContent, I.GuildVoiceStates, I.GuildModeration, I.GuildInvites],
@@ -18,6 +19,7 @@ for (const f of fs.readdirSync(path.join(__dirname, 'modules')).filter(f => f.en
   const m = require('./modules/' + f);
   (m.commands || []).forEach(reg); m.init?.(client); if (m.interaction) interactions.push(m.interaction);
 }
+for (const c of client.commands.values()) { const m = META[c.name]; if (m) { c.category = m[0]; c.desc = m[1]; c.opts = m[2]; c.ta = m[3]; } }
 require('./handler')(client);
 require('./protection')(client);
 

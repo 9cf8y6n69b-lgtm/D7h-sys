@@ -93,3 +93,7 @@ async function applyOverwrite(guild, role, perms, skip = []) {
 }
 module.exports = { UserError, v2, eph, card, btn, row, asset, emo, loadEmojis, ok, fail, send, usage, idOf, getMember, findRole, findChannel,
   parseDuration, fmtDur, checkHierarchy, checkRole, dm, log, isHigh, sleep, applyOverwrite, owners };
+// صورة (من ملف داخلي او رابط) تنرسل كمرفق عادي بدون ايمبيد
+const { AttachmentBuilder: _AB } = require('discord.js');
+module.exports.imgFile = (urlOrName, name) => new _AB(/^https?:/.test(urlOrName) ? urlOrName : path.join(ASSETS, urlOrName), { name });
+module.exports.ASSETS = ASSETS;
