@@ -7,9 +7,20 @@ const ASSETS = path.join(__dirname, '..', 'assets');
 // ---- ايموجيات البوت (Application Emojis) تنقرأ بالاسم ----
 const emojis = new Map();
 async function loadEmojis(client) {
-  try { (await client.application.emojis.fetch()).forEach(e => emojis.set(e.name, { id: e.id, name: e.name, animated: e.animated })); } catch {}
+  // الايموجيات البيضاء ترتفع تلقائياً من assets/emojis
+  try {
+    const have = await client.application.emojis.fetch(), dir = path.join(ASSETS, 'emojis');
+    for (const f of require('fs').readdirSync(dir)) {
+      const name = f.replace('.png', '');
+      const e = have.find(x => x.name === name) || await client.application.emojis.create({ attachment: path.join(dir, f), name })
+        .catch(err => console.error('emoji', name, err.message));
+      if (e) emojis.set(name, { id: e.id, name, animated: false });
+    }
+  } catch (err) { console.error('emojis', err.message); }
 }
-const emo = k => emojis.get(k);
+const emo = k => emojis.get('w_' + k);
+const react = (msg, k) => { const e = emo(k); return e ? msg.react(`${e.name}:${e.id}`).catch(() => {}) : Promise.resolve(); };
+const icon = k => { const e = emo(k); return e ? `<:${e.name}:${e.id}>` : ''; };
 function btn(id, label, key, disabled = false) {
   const b = new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(ButtonStyle.Secondary).setDisabled(disabled);
   const e = emo(key); if (e) b.setEmoji(e);
@@ -31,10 +42,7 @@ function card(text, { media = [], rows = [], files = [], mediaFirst = false, all
 const v2 = t => card(t);
 const eph = t => card(t, { flags: MessageFlags.Ephemeral });
 
-async function ok(msg) {
-  const e = emo('success');
-  try { await msg.react(e ? `${e.name}:${e.id}` : (process.env.SUCCESS_EMOJI || '✅')); } catch {}
-}
+const ok = msg => react(msg, 'success');
 async function fail(msg, text, secs = 8) {
   const m = await msg.reply({ ...v2(text), allowedMentions: { parse: [], repliedUser: false } }).catch(() => null);
   if (m) setTimeout(() => m.delete().catch(() => {}), secs * 1000);
@@ -95,7 +103,7 @@ async function applyOverwrite(guild, role, perms, skip = []) {
     await sleep(250);
   }
 }
-module.exports = { UserError, v2, eph, card, btn, row, asset, emo, loadEmojis, ok, fail, send, usage, idOf, getMember, findRole, findChannel,
+module.exports = { UserError, v2, eph, card, btn, row, asset, emo, loadEmojis, ok, fail, react, icon, send, usage, idOf, getMember, findRole, findChannel,
   parseDuration, fmtDur, checkHierarchy, checkRole, dm, log, isHigh, sleep, applyOverwrite, owners };
 // صورة (من ملف داخلي او رابط) تنرسل كمرفق عادي بدون ايمبيد
 const { AttachmentBuilder: _AB } = require('discord.js');

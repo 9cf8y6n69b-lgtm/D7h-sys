@@ -26,7 +26,7 @@ const defaults = () => ({
   welcome: { channel: null, pos: { x: 196, y: 306, size: 292 }, dm: '', autoroles: [], restore: true },
   autoreplies: [],
   blacklist: { role: null, list: [], exemptUsers: [], exemptRoles: [] },
-  tickets: { mode: 'select', category: null, requests: null, log: null, seq: 0, cats: [], open: {}, panelImage: '', insideImage: '', requestImage: '' },
+  tickets: { mode: 'select', category: null, requests: null, log: null, seq: 0, cats: [], transfers: [], staffRoles: [], open: {}, panelImage: '', insideImage: '', requestImage: '' },
   prison: { role: null, voice: null, jailed: {} },
   autoline: { channels: [], image: '', preset: 'divider' },
   autoreact: {},
