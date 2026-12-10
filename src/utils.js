@@ -1,0 +1,95 @@
+const path = require('path');
+const { ContainerBuilder, TextDisplayBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, SeparatorBuilder,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, AttachmentBuilder, MessageFlags } = require('discord.js');
+class UserError extends Error {}
+const ASSETS = path.join(__dirname, '..', 'assets');
+
+// ---- ايموجيات البوت (Application Emojis) تنقرأ بالاسم ----
+const emojis = new Map();
+async function loadEmojis(client) {
+  try { (await client.application.emojis.fetch()).forEach(e => emojis.set(e.name, { id: e.id, name: e.name, animated: e.animated })); } catch {}
+}
+const emo = k => emojis.get(k);
+function btn(id, label, key, disabled = false) {
+  const b = new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(ButtonStyle.Secondary).setDisabled(disabled);
+  const e = emo(key); if (e) b.setEmoji(e);
+  return b;
+}
+const row = (...c) => new ActionRowBuilder().addComponents(...c);
+const asset = (name, as = name) => ({ file: new AttachmentBuilder(path.join(ASSETS, name), { name: as }), url: `attachment://${as}` });
+
+// ---- بطاقات v2 ----
+function card(text, { media = [], rows = [], files = [], mediaFirst = false, allow = { parse: [] }, flags = 0 } = {}) {
+  const c = new ContainerBuilder();
+  const addMedia = () => media.length && c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(media.map(u => new MediaGalleryItemBuilder().setURL(u))));
+  if (mediaFirst) addMedia();
+  if (text) c.addTextDisplayComponents(new TextDisplayBuilder().setContent(String(text).slice(0, 3800)));
+  if (!mediaFirst) addMedia();
+  rows.forEach(r => c.addActionRowComponents(r));
+  return { flags: MessageFlags.IsComponentsV2 | flags, components: [c], files, allowedMentions: allow };
+}
+const v2 = t => card(t);
+const eph = t => card(t, { flags: MessageFlags.Ephemeral });
+
+async function ok(msg) {
+  const e = emo('success');
+  try { await msg.react(e ? `${e.name}:${e.id}` : (process.env.SUCCESS_EMOJI || '✅')); } catch {}
+}
+async function fail(msg, text, secs = 8) {
+  const m = await msg.reply({ ...v2(text), allowedMentions: { parse: [], repliedUser: false } }).catch(() => null);
+  if (m) setTimeout(() => m.delete().catch(() => {}), secs * 1000);
+}
+const send = (msg, text) => msg.reply({ ...v2(text), allowedMentions: { parse: [], repliedUser: false } });
+const usage = (g, u) => new UserError(`الأمر ناقص. الاستخدام الصحيح:\n\`${g.prefix}${u}\``);
+const idOf = s => { const m = /^<@!?(\d{15,20})>$|^(\d{15,20})$/.exec(s || ''); return m ? (m[1] || m[2]) : null; };
+const getMember = (guild, id) => guild.members.fetch(id).catch(() => null);
+function findRole(guild, s) {
+  if (!s) return null;
+  const m = /^<@&(\d{15,20})>$|^(\d{15,20})$/.exec(s);
+  if (m) return guild.roles.cache.get(m[1] || m[2]) || null;
+  return guild.roles.cache.find(r => r.name === s) || null;
+}
+function findChannel(guild, s) {
+  const m = /^<#(\d{15,20})>$|^(\d{15,20})$/.exec(s || '');
+  return m ? guild.channels.cache.get(m[1] || m[2]) || null : null;
+}
+function parseDuration(s) {
+  const m = /^(\d+)(s|m|h|d|w)$/i.exec(s || '');
+  if (!m) return null;
+  return +m[1] * { s: 1e3, m: 6e4, h: 36e5, d: 864e5, w: 6048e5 }[m[2].toLowerCase()];
+}
+const fmtDur = ms => { const m = Math.ceil(ms / 60000); return m >= 1440 ? `${Math.floor(m / 1440)} يوم` : m >= 60 ? `${Math.floor(m / 60)} ساعة` : `${m} دقيقة`; };
+function checkHierarchy(msg, t) {
+  const me = msg.guild.members.me;
+  if (t.id === msg.guild.ownerId) throw new UserError('ما أقدر على مالك السيرفر.');
+  if (t.id === msg.author.id) throw new UserError('ما تقدر تسويها على نفسك.');
+  if (msg.author.id !== msg.guild.ownerId && t.roles.highest.position >= msg.member.roles.highest.position)
+    throw new UserError('رتبة العضو أعلى منك أو مثلك.');
+  if (t.roles.highest.position >= me.roles.highest.position) throw new UserError('رتبة العضو أعلى مني.');
+}
+function checkRole(msg, role) {
+  if (role.managed || role.id === msg.guild.id) throw new UserError('هذي الرتبة ما تنعدل.');
+  if (msg.author.id !== msg.guild.ownerId && role.position >= msg.member.roles.highest.position)
+    throw new UserError('الرتبة أعلى منك أو مثلك.');
+  if (role.position >= msg.guild.members.me.roles.highest.position) throw new UserError('الرتبة أعلى مني.');
+}
+const dm = (user, text) => user.send(v2(text)).catch(() => {});
+const log = (msg, type, targetId, reason, extra = {}) =>
+  msg.client.emit('modAction', { guild: msg.guild, type, modId: msg.author.id, targetId, reason, ...extra });
+const owners = (process.env.OWNER_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
+function isHigh(member, g) {
+  if (owners.includes(member.id) || member.id === member.guild.ownerId) return true;
+  const hr = g.highRole && member.guild.roles.cache.get(g.highRole);
+  return !!(hr && member.roles.highest.position >= hr.position);
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// يطبق صلاحيات رتبة على كل رومات السيرفر (مع مهلة بسيطة لتفادي الريت ليمت)
+async function applyOverwrite(guild, role, perms, skip = []) {
+  for (const ch of guild.channels.cache.values()) {
+    if (skip.includes(ch.id) || ch.isThread()) continue;
+    await ch.permissionOverwrites.edit(role, perms).catch(() => {});
+    await sleep(250);
+  }
+}
+module.exports = { UserError, v2, eph, card, btn, row, asset, emo, loadEmojis, ok, fail, send, usage, idOf, getMember, findRole, findChannel,
+  parseDuration, fmtDur, checkHierarchy, checkRole, dm, log, isHigh, sleep, applyOverwrite, owners };
