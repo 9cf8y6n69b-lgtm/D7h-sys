@@ -1,4 +1,5 @@
-const { createCanvas } = require('@napi-rs/canvas');
+const { createCanvas, loadImage } = require('@napi-rs/canvas');
+const fs = require('fs'), path = require('path');
 const { AttachmentBuilder, StringSelectMenuBuilder, MessageFlags } = require('discord.js');
 const db = require('../db');
 const { card, row, eph, UserError, findChannel, emo } = require('../utils');
@@ -6,19 +7,22 @@ const { card, row, eph, UserError, findChannel, emo } = require('../utils');
 const MAX = 15;
 const colorRoles = guild => Array.from({ length: MAX }, (_, i) => guild.roles.cache.find(r => r.name === String(i + 1))).map((r, i) => r && { n: i + 1, role: r });
 
-function drawImage(list) {
-  const cols = 5, cell = 200, gap = 24, pad = 40, rows = Math.ceil(MAX / cols);
+async function drawImage(list) {
+  const cols = 5, cell = 200, gap = 24, pad = 44, rows = Math.ceil(MAX / cols);
   const W = pad * 2 + cols * cell + (cols - 1) * gap, H = pad * 2 + rows * cell + (rows - 1) * gap;
   const c = createCanvas(W, H), x = c.getContext('2d');
-  const bg = x.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#0d0d0d'); bg.addColorStop(1, '#2b2b2b');
-  x.fillStyle = bg; x.fillRect(0, 0, W, H);
+  // خلفية = بنر السيرفر (تغطية كاملة)
+  const bg = await loadImage(fs.readFileSync(path.join(__dirname, '..', '..', 'assets', 'server-banner.png')));
+  const k = Math.max(W / bg.width, H / bg.height), bw = bg.width * k, bh = bg.height * k;
+  x.drawImage(bg, (W - bw) / 2, (H - bh) / 2, bw, bh);
+  x.fillStyle = 'rgba(0,0,0,.22)'; x.beginPath(); x.roundRect(14, 14, W - 28, H - 28, 36); x.fill();
   const rr = (px, py, w, h, r) => { x.beginPath(); x.roundRect(px, py, w, h, r); };
   for (const e of list.filter(Boolean)) {
     const i = e.n - 1, px = pad + (i % cols) * (cell + gap), py = pad + Math.floor(i / cols) * (cell + gap);
     const hex = e.role.color ? `#${e.role.color.toString(16).padStart(6, '0')}` : '#99aab5';
-    x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 18; x.shadowOffsetY = 6;
+    x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 20; x.shadowOffsetY = 6;
     rr(px, py, cell, cell, 34); x.fillStyle = hex; x.fill();
-    x.shadowColor = 'transparent'; x.lineWidth = 4; x.strokeStyle = 'rgba(255,255,255,.35)'; rr(px, py, cell, cell, 34); x.stroke();
+    x.shadowColor = 'transparent'; x.lineWidth = 4; x.strokeStyle = 'rgba(255,255,255,.55)'; rr(px, py, cell, cell, 34); x.stroke();
     const rgb = parseInt(hex.slice(1), 16), lum = ((rgb >> 16) * 0.299 + ((rgb >> 8) & 255) * 0.587 + (rgb & 255) * 0.114);
     x.fillStyle = lum > 150 ? '#111' : '#fff'; x.font = 'bold 96px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
     x.fillText(String(e.n), px + cell / 2, py + cell / 2 + 4);
@@ -27,14 +31,14 @@ function drawImage(list) {
 }
 
 const commands = [{
-  name: 'colors', aliases: ['الوان', 'ألوان'], category: 'settings',
+  name: 'colors', aliases: ['الوان', 'ألوان'], category: 'auto',
   async run({ msg }) {
     const list = colorRoles(msg.guild);
     if (!list.some(Boolean)) throw new UserError('ما لقيت رتب بأسماء من 1 إلى 15. سو الرتب وسمها بالأرقام وحط لكل وحدة لونها.');
     const sel = new StringSelectMenuBuilder().setCustomId('col:pick').setPlaceholder('اختر لونك')
       .addOptions(...list.filter(Boolean).map(e => ({ label: `اللون ${e.n}`, value: String(e.n) })), { label: 'إزالة لوني', value: 'none' });
     const e = emo('color'); if (e) sel.options.forEach(o => o.setEmoji(e));
-    await msg.channel.send(card(null, { media: ['attachment://colors.png'], files: [drawImage(list)], rows: [row(sel)] }));
+    await msg.channel.send({ files: [await drawImage(list)], components: [row(sel)] });
     msg.delete().catch(() => {}); return { silent: true };
   },
 }];

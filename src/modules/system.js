@@ -2,7 +2,9 @@ const fs = require('fs'), path = require('path');
 const AdmZip = require('adm-zip');
 const { AttachmentBuilder, ActivityType } = require('discord.js');
 const db = require('../db');
-const { card, asset, UserError, usage, findChannel, send } = require('../utils');
+const { StringSelectMenuBuilder } = require('discord.js');
+const { card, row, eph, imgFile, emo, UserError, usage, findChannel, send } = require('../utils');
+const { META, CATS, optsUsage } = require('../meta');
 
 const ROOT = path.join(__dirname, '..', '..');
 const TYPES = { playing: ActivityType.Playing, streaming: ActivityType.Streaming, watching: ActivityType.Watching, listening: ActivityType.Listening, competing: ActivityType.Competing };
@@ -29,15 +31,15 @@ async function pullDb(client) {
 
 const commands = [
   { name: 'help', aliases: ['مساعدة', 'اوامر'], category: 'info', async run({ msg, g, client }) {
-    const cats = {}; client.commands.forEach(c => (cats[c.category] ||= []).push(c.name));
-    const N = { admin: 'الإدارة', channels: 'الرومات', roles: 'الرتب', messages: 'الرسائل', voice: 'الفويس', protection: 'الحماية', settings: 'الإعدادات', info: 'عام' };
-    const im = asset('help.png');
-    await msg.channel.send(card(Object.entries(cats).map(([k, v]) => `**${N[k] || k}:** ${v.map(x => `\`${x}\``).join(' ')}`).join('\n\n') + `\n\nالبادئة: \`${g.prefix}\``, { media: [im.url], files: [im.file], mediaFirst: true }));
+    const counts = {}; client.commands.forEach(c => { counts[c.category] = (counts[c.category] || 0) + 1; });
+    const sel = new StringSelectMenuBuilder().setCustomId('help:cat').setPlaceholder('اختر القسم لعرض أوامره')
+      .addOptions(Object.entries(CATS).filter(([k]) => counts[k]).map(([k, v]) => ({ label: v, value: k, description: `${counts[k]} أمر` })));
+    await msg.channel.send({ files: [imgFile('help.png', 'help.png')], components: [row(sel)] });
     return { silent: true };
   } },
-  { name: 'rules', aliases: ['قوانين', 'القوانين'], category: 'settings', async run({ msg, args, g }) {
+  { name: 'rules', aliases: ['قوانين', 'القوانين'], category: 'settings', async run({ msg, args }) {
     const ch = findChannel(msg.guild, args[0]) || msg.channel;
-    for (const f of ['rules-cover.png', 'rules-list.png', 'wavy-divider.png']) { const a = asset(f); await ch.send(card(null, { media: [a.url], files: [a.file] })); }
+    for (const f of ['rules-cover.png', 'rules-list.png', 'wavy-divider.png']) await ch.send({ files: [imgFile(f, f)] });
   } },
   { name: 'say', aliases: ['قل'], category: 'messages', async run({ msg, args, g }) {
     const ch = findChannel(msg.guild, args[0]); const text = args.slice(1).join(' ');
@@ -81,4 +83,14 @@ function init(client) {
     db.onSave(() => { clearTimeout(tm); tm = setTimeout(() => { last = Date.now(); pushDb(client); }, Math.max(60000, 300000 - (Date.now() - last))); tm.unref?.(); });
   });
 }
-module.exports = { commands, init };
+async function interaction(i) {
+  if (!i.isStringSelectMenu() || i.customId !== 'help:cat') return false;
+  const key = i.values[0], g = db.guild(i.guildId), list = [...i.client.commands.values()].filter(c => c.category === key);
+  const body = list.map(c => {
+    const al = (c.aliases || []).slice(0, 2).map(a => `\`${a}\``).join(' ');
+    return `**${c.name}** — ${c.desc || '-'}\n\`${optsUsage(c.name, g.prefix)}\`${al ? `  |  اختصار: ${al}` : ''}`;
+  }).join('\n\n');
+  await i.reply(eph(`## ${CATS[key]}\n${body}\n\n-# تقدر تستخدمها بالبادئة \`${g.prefix}\` أو بالسلاش \`/\``));
+  return true;
+}
+module.exports = { commands, init, interaction };

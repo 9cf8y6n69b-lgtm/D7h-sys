@@ -1,24 +1,34 @@
 const path = require('path'), crypto = require('crypto');
 const express = require('express');
+const { Collection } = require('discord.js');
 const db = require('../db');
 const { TYPES } = require('./logs');
+const { CATS, META, buildArgs } = require('../meta');
+const { UserError, fmtDur } = require('../utils');
 
 const ROOTS = ['prefix', 'perms', 'aliases', 'highRole', 'warnRole', 'special', 'protect', 'logs', 'welcome', 'autoreplies', 'blacklist', 'tickets', 'prison', 'autoline', 'autoreact', 'custom'];
 const BLOCK = ['tickets.open', 'tickets.seq', 'prison.jailed', 'blacklist.list', 'custom.map'];
+const textOf = o => {
+  const walk = x => x && typeof x === 'object' ? (x.content || '') + (x.components || []).map(walk).join('\n') : '';
+  try { return ((o.components || []).map(c => walk(c.toJSON ? c.toJSON() : c)).join('\n') || o.content || '').trim(); } catch { return ''; }
+};
 
 function init(client) {
   if (!process.env.DASH_PASSWORD) return console.log('لوحة التحكم معطلة (ضع DASH_PASSWORD في .env)');
   const app = express(), sessions = new Set();
   app.use(express.json({ limit: '1mb' }));
+  app.use('/assets', express.static(path.join(__dirname, '..', '..', 'assets')));
   app.get('/', (_, r) => r.sendFile(path.join(__dirname, '..', '..', 'public', 'index.html')));
   app.post('/api/login', (q, r) => {
     if (q.body.password !== process.env.DASH_PASSWORD) return r.status(401).json({ error: 'كلمة المرور خطأ' });
     const t = crypto.randomUUID(); sessions.add(t); r.json({ token: t });
   });
   app.use('/api', (q, r, n) => sessions.has(q.headers['x-token']) ? n() : r.status(401).json({ error: 'unauth' }));
-  app.get('/api/guilds', (_, r) => r.json(client.guilds.cache.map(g => ({ id: g.id, name: g.name }))));
   const guildOf = (q, r) => { const g = client.guilds.cache.get(q.params.id); if (!g) r.status(404).json({ error: 'not found' }); return g; };
-  app.get('/api/g/:id', async (q, r) => {
+  const av = u => u.displayAvatarURL({ extension: 'png', size: 64 });
+
+  app.get('/api/guilds', (_, r) => r.json(client.guilds.cache.map(g => ({ id: g.id, name: g.name }))));
+  app.get('/api/g/:id', (q, r) => {
     const guild = guildOf(q, r); if (!guild) return;
     const cfg = db.guild(guild.id), safe = {}; ROOTS.forEach(k => safe[k] = cfg[k]);
     r.json({
@@ -27,8 +37,8 @@ function init(client) {
         roles: guild.roles.cache.filter(x => x.id !== guild.id && !x.managed).sort((a, b) => b.position - a.position).map(x => ({ id: x.id, name: x.name })),
         channels: guild.channels.cache.filter(c => [0, 2, 4, 5, 13].includes(c.type)).map(c => ({ id: c.id, name: c.name, type: c.type })),
         emojis: guild.emojis.cache.map(e => ({ str: e.toString(), name: e.name, url: e.imageURL() })),
-        commands: [...client.commands.values()].map(c => ({ name: c.name, category: c.category })),
-        logTypes: TYPES,
+        commands: [...client.commands.values()].map(c => ({ name: c.name, category: c.category, desc: c.desc || '', aliases: c.aliases || [], opts: c.opts || [] })),
+        cats: CATS, logTypes: TYPES,
       },
     });
   });
@@ -39,6 +49,73 @@ function init(client) {
     let o = db.guild(guild.id);
     for (const k of parts.slice(0, -1)) { if (typeof o[k] !== 'object' || o[k] === null) o[k] = {}; o = o[k]; }
     o[parts.at(-1)] = value; db.save(); r.json({ ok: true });
+  });
+
+  // ---- نظرة عامة ----
+  app.get('/api/g/:id/overview', (q, r) => {
+    const guild = guildOf(q, r); if (!guild) return; const g = db.guild(guild.id);
+    const T = g.tickets, P = g.protect;
+    r.json({
+      name: guild.name, icon: guild.iconURL({ extension: 'png', size: 128 }), members: guild.memberCount, channels: guild.channels.cache.size, roles: guild.roles.cache.size,
+      boost: guild.premiumSubscriptionCount || 0, ping: client.ws.ping, uptime: Math.floor(process.uptime()), bot: client.user.tag, commands: client.commands.size,
+      stats: { tickets: Object.keys(T.open).length, warns: g.warns.length, blacklist: g.blacklist.list.length, jailed: Object.keys(g.prison.jailed).length, replies: g.autoreplies.length, custom: Object.keys(g.custom.map).length },
+      checks: [
+        { ok: !!g.highRole, label: 'الرتبة العليا محددة', page: 'general' },
+        { ok: !!(g.logs.all || Object.keys(g.logs.types).length), label: 'اللوقات مفعلة', page: 'logs' },
+        { ok: !!g.welcome.channel, label: 'روم الترحيب محدد', page: 'welcome' },
+        { ok: !!(T.requests && T.cats.length), label: 'التكت جاهز (روم الطلبات + قسم)', page: 'tickets' },
+        { ok: ['badwords', 'spam', 'invites', 'links', 'repeat', 'imgmulti'].some(k => P[k].on), label: 'نوع حماية واحد على الأقل', page: 'protect' },
+        { ok: !!g.blacklist.role, label: 'البلاك ليست مجهزة', page: 'send' },
+        { ok: !!(g.prison.role && g.prison.voice), label: 'السجن مجهز', page: 'send' },
+        { ok: !!process.env.BACKUP_CHANNEL_ID, label: 'النسخ الاحتياطي (BACKUP_CHANNEL_ID)', page: 'send' },
+      ],
+    });
+  });
+  // ---- بحث الأعضاء + بروفايل ----
+  app.get('/api/g/:id/members', async (q, r) => {
+    const guild = guildOf(q, r); if (!guild) return; const s = String(q.query.q || '').trim();
+    try {
+      let list = /^\d{15,20}$/.test(s) ? [await guild.members.fetch(s).catch(() => null)].filter(Boolean) : [...(await guild.members.search({ query: s, limit: 8 })).values()];
+      r.json(list.map(m => ({ id: m.id, name: m.displayName, tag: m.user.tag, avatar: av(m.user) })));
+    } catch { r.json([]); }
+  });
+  app.get('/api/g/:id/member/:uid', async (q, r) => {
+    const guild = guildOf(q, r); if (!guild) return; const g = db.guild(guild.id);
+    const m = await guild.members.fetch(q.params.uid).catch(() => null); if (!m) return r.status(404).json({ error: 'not found' });
+    r.json({ id: m.id, name: m.displayName, tag: m.user.tag, avatar: av(m.user), joined: m.joinedTimestamp, created: m.user.createdTimestamp,
+      roles: m.roles.cache.filter(x => x.id !== guild.id).sort((a, b) => b.position - a.position).map(x => x.name),
+      warns: g.warns.filter(w => w.user === m.id).length, blacklisted: g.blacklist.list.includes(m.id), jailed: !!g.prison.jailed[m.id],
+      timeout: m.communicationDisabledUntilTimestamp > Date.now(), voice: m.voice.channel?.name || null, custom: g.custom.map[m.id] || null });
+  });
+  // ---- قوائم (تحذيرات / بلاك ليست / سجن / تكت) ----
+  app.get('/api/g/:id/lists', async (q, r) => {
+    const guild = guildOf(q, r); if (!guild) return; const g = db.guild(guild.id);
+    const names = {}; const ids = new Set([...g.warns.slice(-60).map(w => w.user), ...g.blacklist.list, ...Object.keys(g.prison.jailed), ...Object.values(g.tickets.open).map(t => t.owner)]);
+    await Promise.all([...ids].slice(0, 80).map(async id => { names[id] = (await client.users.fetch(id).catch(() => null))?.tag || id; }));
+    r.json({ names,
+      warns: g.warns.slice(-60).reverse(), blacklist: g.blacklist.list,
+      jailed: Object.entries(g.prison.jailed).map(([id, j]) => ({ id, left: fmtDur(j.left), reason: j.reason })),
+      tickets: Object.entries(g.tickets.open).map(([ch, t]) => ({ ch, owner: t.owner, num: t.num, claimer: t.claimer, at: t.at, name: guild.channels.cache.get(ch)?.name || ch })) });
+  });
+  // ---- تنفيذ أي أمر من الداشبورد (يعمل باسم مالك السيرفر) ----
+  app.post('/api/g/:id/run', async (q, r) => {
+    const guild = guildOf(q, r); if (!guild) return;
+    const { cmd: name, options = {}, channel } = q.body, cmd = client.commands.get(name);
+    if (!cmd || !META[name]) return r.status(400).json({ ok: false, text: 'أمر غير معروف' });
+    const owner = await guild.members.fetch(guild.ownerId).catch(() => null);
+    const ch = guild.channels.cache.get(channel) || guild.channels.cache.find(c => c.isTextBased() && !c.isVoiceBased());
+    if (!owner) return r.json({ ok: false, text: 'ما قدرت أجيب مالك السيرفر' });
+    const out = [], args = buildArgs(name, options);
+    const msg = { id: 'dash', guild, guildId: guild.id, member: owner, author: owner.user, client, channel: ch, channelId: ch?.id, content: args.join(' '), attachments: new Collection(),
+      delete: async () => {}, react: async () => {}, reply: async o => { out.push(textOf(o)); return { delete: async () => {} }; } };
+    try {
+      await cmd.run({ msg, args, client, g: db.guild(guild.id), db });
+      client.emit('cmdUsed', { guild, user: client.user, cmd: name, channel: ch, args: `[الداشبورد] ${args.join(' ')}` });
+      r.json({ ok: true, text: out.filter(Boolean).join('\n') || 'تم التنفيذ بنجاح' });
+    } catch (e) {
+      if (!(e instanceof UserError)) console.error('[dash run]', e);
+      r.json({ ok: false, text: e instanceof UserError ? e.message : 'صار خطأ غير متوقع' });
+    }
   });
   app.get('/api/bot', (_, r) => r.json(db.global().status || {}));
   app.put('/api/bot', (q, r) => {

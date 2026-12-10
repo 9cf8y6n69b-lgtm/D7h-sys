@@ -1,24 +1,26 @@
 const { ChannelType, PermissionFlagsBits: P, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, AttachmentBuilder, MessageFlags } = require('discord.js');
 const db = require('../db');
-const { card, row, btn, eph, asset, emo, UserError, usage, findChannel, isHigh, send, v2, dm } = require('../utils');
+const { card, row, btn, eph, imgFile, UserError, usage, findChannel, isHigh, send, v2, dm } = require('../utils');
 
 const pad = n => String(n).padStart(4, '0');
-const img = (g, key, def) => g.tickets[key] ? { url: g.tickets[key], file: null } : asset(def, def);
 const staffOf = (member, g, t) => {
   const cat = g.tickets.cats.find(c => c.id === t.cat);
   return isHigh(member, g) || member.permissions.has('Administrator') || t.claimer === member.id || !!cat?.roles.some(r => member.roles.cache.has(r));
 };
 const catRoles = c => c.roles.map(r => `<@&${r}>`).join(' ');
+// كل الصور تنرسل كصورة عادية مرفقة بدون ايمبيد
+const tkImg = (g, key, def, name) => imgFile(g.tickets[key] || def, name);
 
-function channelRows(open = true) {
+function channelRows() {
   return [row(btn('tk:rename', 'اسم', 'rename'), btn('tk:summon', 'استدعاء', 'summon'), btn('tk:transfer', 'تحويل', 'transfer'),
     btn('tk:transcript', 'نسخة', 'transcript'), btn('tk:close', 'اغلاق', 'close'))];
 }
-function requestCard(g, t, cat, ch, owner, claimedBy) {
-  const text = `**صاحب التكت :** <@${t.owner}>\n**اسم التكت :** ${cat.name}\n**رقم التكت :** ${pad(t.num)}\n**متى فتح التكت :** <t:${Math.floor(t.at / 1e3)}:F>\n**الروم :** <#${ch}>\n\n${claimedBy ? `تم الاستلام بواسطة <@${claimedBy}>` : catRoles(cat)}`;
-  const im = img(g, 'requestImage', 'ticket-cover.png');
-  return card(text, { media: [im.file ? im.url : im.url], files: im.file ? [im.file] : [],
-    rows: [row(btn(`tk:claim:${ch}`, 'قبول', 'claim', !!claimedBy))], allow: { roles: cat.roles, users: [] } });
+// رسالة الطلبات: رسالة فوق + صورة تحتها (عادية)
+function requestMsg(g, t, cat, ch, claimedBy, withFile = true) {
+  const content = `**صاحب التكت :** <@${t.owner}>\n**اسم التكت :** ${cat.name}\n**رقم التكت :** ${pad(t.num)}\n**متى فتح التكت :** <t:${Math.floor(t.at / 1e3)}:F>\n**الروم :** <#${ch}>\n\n${claimedBy ? `تم الاستلام بواسطة <@${claimedBy}>` : catRoles(cat)}`;
+  const m = { content, components: [row(btn(`tk:claim:${ch}`, 'قبول', 'claim', !!claimedBy))], allowedMentions: { roles: cat.roles, users: [] } };
+  if (withFile) m.files = [tkImg(g, 'requestImage', 'ticket-cover.png', 'ticket.png')];
+  return m;
 }
 
 async function transcript(channel) {
@@ -51,11 +53,9 @@ async function openTicket(i, catId) {
   }).catch(() => null);
   if (!ch) { T.seq--; return i.editReply(v2('ما قدرت أفتح التكت، تأكد من صلاحياتي.')); }
   const t = { owner: i.user.id, num, cat: cat.id, at: Date.now(), claimer: null, req: null };
-  const inside = img(g, 'insideImage', 'help.png');
-  await ch.send(card(`<@${i.user.id}> أهلاً بك، انتظر استلام أحد من الإدارة.\n**القسم :** ${cat.name}`,
-    { media: [inside.url], files: inside.file ? [inside.file] : [], rows: channelRows(), allow: { users: [i.user.id] } }));
+  await ch.send({ files: [tkImg(g, 'insideImage', 'help.png', 'help.png')], components: channelRows() });
   const reqCh = i.guild.channels.cache.get(T.requests);
-  const m = await reqCh.send(requestCard(g, t, cat, ch.id)).catch(() => null);
+  const m = await reqCh.send(requestMsg(g, t, cat, ch.id)).catch(e => { console.error('[ticket] request', e.message); return null; });
   if (m) t.req = { ch: reqCh.id, msg: m.id };
   T.open[ch.id] = t; db.save();
   await i.editReply(v2(`تم فتح تكتك: <#${ch.id}>`));
@@ -69,8 +69,8 @@ async function claim(i, chId) {
   t.claimer = i.user.id; db.save();
   await ch.permissionOverwrites.edit(i.user.id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true, AttachFiles: true });
   const cat = g.tickets.cats.find(c => c.id === t.cat);
-  const rc = requestCard(g, t, cat, chId, null, i.user.id); delete rc.files; await i.update(rc);
-  ch.send(card(`<@${i.user.id}> استلم تكتك <@${t.owner}>`, { allow: { users: [t.owner, i.user.id] } })).catch(() => {});
+  await i.update(requestMsg(g, t, cat, chId, i.user.id, false));
+  ch.send({ content: `<@${i.user.id}> استلم تكتك <@${t.owner}>`, allowedMentions: { users: [t.owner, i.user.id] } }).catch(() => {});
 }
 
 async function interaction(i) {
@@ -92,11 +92,11 @@ async function interaction(i) {
     if (t.claimer) await i.channel.permissionOverwrites.delete(t.claimer).catch(() => {});
     t.cat = cat.id; t.claimer = null;
     const old = t.req && i.guild.channels.cache.get(t.req.ch)?.messages.fetch(t.req.msg).catch(() => null);
-    const om = old && await old; if (om) om.edit(card(`تم تحويل هذا التكت إلى قسم **${cat.name}**`)).catch(() => {});
-    const reqCh = i.guild.channels.cache.get(T.requests), m = await reqCh?.send(requestCard(g, t, cat, i.channelId)).catch(() => null);
+    const om = old && await old; if (om) om.edit({ content: `تم تحويل هذا التكت إلى قسم **${cat.name}**`, components: [], allowedMentions: { parse: [] } }).catch(() => {});
+    const reqCh = i.guild.channels.cache.get(T.requests), m = await reqCh?.send(requestMsg(g, t, cat, i.channelId)).catch(() => null);
     if (m) t.req = { ch: reqCh.id, msg: m.id }; db.save();
     await i.update(v2(`تم تحويل التكت إلى **${cat.name}**`));
-    i.channel.send(card(`تم تحويل التكت إلى قسم **${cat.name}** بواسطة <@${i.user.id}>`)).catch(() => {}); return true;
+    i.channel.send({ content: `تم تحويل التكت إلى قسم **${cat.name}** بواسطة <@${i.user.id}>`, allowedMentions: { parse: [] } }).catch(() => {}); return true;
   }
   if (!isStaff) { await i.reply(eph('هذي الأزرار للإدارة فقط.')); return true; }
   if (act === 'rename') {
@@ -106,7 +106,7 @@ async function interaction(i) {
   if (act === 'summon') {
     const u = await i.client.users.fetch(t.owner).catch(() => null);
     if (u) await dm(u, `تم استدعاؤك في تكتك: https://discord.com/channels/${i.guildId}/${i.channelId}\nبواسطة <@${i.user.id}>`);
-    i.channel.send(card(`<@${t.owner}> تم استدعاؤك من <@${i.user.id}>`, { allow: { users: [t.owner] } })).catch(() => {});
+    i.channel.send({ content: `<@${t.owner}> تم استدعاؤك من <@${i.user.id}>`, allowedMentions: { users: [t.owner] } }).catch(() => {});
     await i.reply(eph('تم استدعاء العضو.')); return true;
   }
   if (act === 'transfer') {
@@ -118,9 +118,9 @@ async function interaction(i) {
   if (act === 'close') {
     await i.reply(eph('سيتم إغلاق التكت خلال ٥ ثواني...'));
     const file = await transcript(i.channel), log = i.guild.channels.cache.get(T.log), cat = T.cats.find(c => c.id === t.cat);
-    if (log) log.send({ ...card(`**تم إغلاق تكت ${pad(t.num)}**\nصاحب التكت: <@${t.owner}>\nالقسم: ${cat?.name || '-'}\nالمستلم: ${t.claimer ? `<@${t.claimer}>` : 'لا يوجد'}\nأغلقه: <@${i.user.id}>`), files: [file] }).catch(() => {});
+    if (log) log.send({ content: `**تم إغلاق تكت ${pad(t.num)}**\nصاحب التكت: <@${t.owner}>\nالقسم: ${cat?.name || '-'}\nالمستلم: ${t.claimer ? `<@${t.claimer}>` : 'لا يوجد'}\nأغلقه: <@${i.user.id}>`, files: [file], allowedMentions: { parse: [] } }).catch(() => {});
     const req = t.req && i.guild.channels.cache.get(t.req.ch);
-    const rm = req && await req.messages.fetch(t.req.msg).catch(() => null); if (rm) rm.edit(card(`تم إغلاق التكت ${pad(t.num)} بواسطة <@${i.user.id}>`)).catch(() => {});
+    const rm = req && await req.messages.fetch(t.req.msg).catch(() => null); if (rm) rm.edit({ content: `تم إغلاق التكت ${pad(t.num)} بواسطة <@${i.user.id}>`, components: [], allowedMentions: { parse: [] } }).catch(() => {});
     delete T.open[i.channelId]; db.save();
     setTimeout(() => i.channel.delete().catch(() => {}), 5000); return true;
   }
@@ -128,9 +128,9 @@ async function interaction(i) {
 }
 
 const commands = [
-  { name: 'ticketpanel', aliases: ['لوحة-التكت'], category: 'settings', async run({ msg, args, g }) {
-    const T = g.tickets; if (!T.cats.length) throw new UserError(`أضف قسم أول: ${g.prefix}ticketcat add اسم | وصف | ايموجي | @رتبة`);
-    const ch = findChannel(msg.guild, args[0]) || msg.channel, im = img(g, 'panelImage', 'ticket-cover.png');
+  { name: 'ticketpanel', aliases: ['لوحة-التكت'], category: 'tickets', async run({ msg, args, g }) {
+    const T = g.tickets; if (!T.cats.length) throw new UserError(`أضف قسم أول: ${g.prefix}ticketcat add اسم | وصف | ايموجي | @رتبة (أو من الداشبورد)`);
+    const ch = findChannel(msg.guild, args[0]) || msg.channel;
     let comp;
     if (T.mode === 'button') {
       const rows = []; for (let k = 0; k < T.cats.length && k < 25; k += 5) rows.push(row(...T.cats.slice(k, k + 5).map(c => { const b = btn(`tk:open:${c.id}`, c.name.slice(0, 80), 'ticket'); if (c.emoji) b.setEmoji(c.emoji); return b; })));
@@ -140,9 +140,9 @@ const commands = [
         const o = { label: c.name.slice(0, 100), value: c.id }; if (c.desc) o.description = c.desc.slice(0, 100); if (c.emoji) o.emoji = c.emoji; return o; }));
       comp = [row(sel)];
     }
-    await ch.send(card(null, { media: [im.url], files: im.file ? [im.file] : [], rows: comp }));
+    await ch.send({ files: [tkImg(g, 'panelImage', 'ticket-cover.png', 'ticket.png')], components: comp });
   } },
-  { name: 'ticketcat', aliases: ['قسم-تكت'], category: 'settings', async run({ msg, args, g }) {
+  { name: 'ticketcat', aliases: ['قسم-تكت'], category: 'tickets', async run({ msg, args, g }) {
     const T = g.tickets, op = args[0], rest = args.slice(1).join(' ');
     if (op === 'list') { if (!T.cats.length) throw new UserError('ما فيه أقسام.'); await send(msg, '### أقسام التكت\n' + T.cats.map(c => `${c.emoji || ''} **${c.name}** — ${c.desc || '-'} — ${catRoles(c) || '-'}`).join('\n')); return { silent: true }; }
     if (op === 'remove') { const i = T.cats.findIndex(c => c.name === rest); if (i < 0) throw new UserError('القسم غير موجود.'); T.cats.splice(i, 1); db.save(); return; }
@@ -152,7 +152,7 @@ const commands = [
     const clean = s => s && !/<@&/.test(s) ? s : '';
     T.cats.push({ id: Date.now().toString(36), name, desc: clean(parts[1]), emoji: clean(parts[2]), roles }); db.save();
   } },
-  { name: 'ticketset', aliases: ['اعداد-التكت'], category: 'settings', async run({ msg, args, g }) {
+  { name: 'ticketset', aliases: ['اعداد-التكت'], category: 'tickets', async run({ msg, args, g }) {
     const [k, v] = args, T = g.tickets;
     if (['requests', 'log'].includes(k)) { const c = findChannel(msg.guild, v); if (!c) throw usage(g, `ticketset ${k} <#روم>`); T[k] = c.id; }
     else if (k === 'category') { const c = msg.guild.channels.cache.get(v); if (c?.type !== ChannelType.GuildCategory) throw usage(g, 'ticketset category <ايدي الكاتيجوري>'); T.category = c.id; }

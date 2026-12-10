@@ -1,4 +1,4 @@
-const path = require('path');
+const path = require('path'), fs = require('fs');
 const { createCanvas, loadImage } = require('@napi-rs/canvas');
 const { AttachmentBuilder } = require('discord.js');
 const db = require('../db');
@@ -17,21 +17,26 @@ async function findInviter(guild) {
   } catch { return null; }
 }
 async function makeImage(user, pos) {
-  const bg = await loadImage(path.join(__dirname, '..', '..', 'assets', 'welcome.png'));
+  const bg = await loadImage(fs.readFileSync(path.join(__dirname, '..', '..', 'assets', 'welcome.png')));
   const c = createCanvas(bg.width, bg.height), x = c.getContext('2d');
   x.drawImage(bg, 0, 0);
-  const buf = Buffer.from(await (await fetch(user.displayAvatarURL({ extension: 'png', size: 512 }))).arrayBuffer());
-  const av = await loadImage(buf), r = pos.size / 2;
+  const res = await fetch(user.displayAvatarURL({ extension: 'png', forceStatic: true, size: 512 }));
+  if (!res.ok) throw new Error('avatar http ' + res.status);
+  const av = await loadImage(Buffer.from(await res.arrayBuffer())), r = pos.size / 2;
   x.save(); x.beginPath(); x.arc(pos.x, pos.y, r, 0, Math.PI * 2); x.clip();
   x.drawImage(av, pos.x - r, pos.y - r, pos.size, pos.size); x.restore();
   return new AttachmentBuilder(c.toBuffer('image/png'), { name: 'welcome.png' });
 }
-async function sendWelcome(member, inviter) {
+// رسالة عادية: نص + صورة مرفقة (بدون ايمبيد)
+async function sendWelcome(member, inviter, report = false) {
   const g = db.guild(member.guild.id), ch = member.guild.channels.cache.get(g.welcome.channel);
-  if (!ch) return;
-  const file = await makeImage(member.user, g.welcome.pos).catch(e => { console.error('welcome img', e); return null; });
+  if (!ch) { if (report) throw new UserError('روم الترحيب غير موجود.'); return; }
+  let file = null;
+  try { file = await makeImage(member.user, g.welcome.pos); }
+  catch (e) { console.error('[welcome] فشل رسم الصورة:', e); if (report) throw new UserError('فشل رسم الصورة: ' + e.message); }
   const text = `**hey : <@${member.id}>\nBy : ${inviter ? `<@${inviter.id}>` : 'غير معروف'}\nWelcome Server ${member.guild.name}**`;
-  ch.send(card(text, { media: file ? ['attachment://welcome.png'] : [], files: file ? [file] : [], mediaFirst: false, allow: { parse: [] } })).catch(console.error);
+  await ch.send({ content: text, files: file ? [file] : [], allowedMentions: { users: [member.id, ...(inviter ? [inviter.id] : [])] } })
+    .catch(e => { console.error('[welcome] فشل الإرسال:', e); if (report) throw new UserError('ما قدرت أرسل في روم الترحيب: ' + e.message); });
 }
 const roleOk = (guild, id) => { const r = guild.roles.cache.get(id); return r && !r.managed && r.position < guild.members.me.roles.highest.position; };
 
@@ -48,7 +53,7 @@ const commands = [
   } },
   { name: 'testwelcome', aliases: ['تجربة-ترحيب'], category: 'settings', async run({ msg, g }) {
     if (!g.welcome.channel) throw new UserError('حدد روم الترحيب أول.');
-    await sendWelcome(msg.member, msg.author);
+    await sendWelcome(msg.member, msg.author, true);
   } },
   { name: 'welcomedm', aliases: ['خاص-الدخول'], category: 'settings', async run({ args, g }) {
     if (!args.length) throw usage(g, 'welcomedm <النص|off>   (المتغيرات: {user} {server})');

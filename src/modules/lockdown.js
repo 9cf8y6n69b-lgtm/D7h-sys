@@ -48,9 +48,9 @@ const commands = [
     await vc.permissionOverwrites.edit(role, { ViewChannel: true, Connect: true, Speak: false, Stream: false });
   } },
   { name: 'prison', aliases: ['سجن'], category: 'admin', async run({ msg, args, g }) {
-    const id = idOf(args[0]), ms = parseDuration(args[1]), reason = args.slice(2).join(' ');
+    const id = idOf(args[0]), ms = parseDuration(args[1]), reason = args.slice(2).join(' ') || 'بدون سبب';
     const role = roleOf(msg.guild, g.prison.role), vc = msg.guild.channels.cache.get(g.prison.voice);
-    if (!id || !ms || !reason) throw usage(g, 'prison <@العضو> <المدة 30m/2h/1d> <السبب>');
+    if (!id || !ms) throw usage(g, 'prison <@العضو> <المدة 30m/2h/1d> [السبب]');
     if (!role || !vc) throw new UserError(`جهز السجن أول بالأمر ${g.prefix}setprison`);
     const m = await getMember(msg.guild, id); if (!m) throw new UserError('ما لقيت العضو.');
     checkHierarchy(msg, m);
