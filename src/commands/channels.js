@@ -10,7 +10,7 @@ const setSend = async (msg, args, val, type) => {
 
 module.exports = [
   { name: 'lock', aliases: ['قفل'], category: 'channels', run: ({ msg, args }) => setSend(msg, args, false, 'lock') },
-  { name: 'unlock', aliases: ['فتح'], category: 'channels', run: ({ msg, args }) => setSend(msg, args, null, 'unlock') },
+  { name: 'ochat', aliases: ['unlock', 'فتح'], category: 'channels', run: ({ msg, args }) => setSend(msg, args, null, 'unlock') },
   { name: 'rename', aliases: ['اسم-روم', 'تغيير-اسم-روم'], category: 'channels', async run({ msg, args, g }) {
     const [c, rest] = chanArg(msg, args);
     if (!rest.length) throw usage(g, 'rename [#الروم] <الاسم الجديد>');
