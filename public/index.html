@@ -245,7 +245,9 @@ const GROUPS=[['الرئيسية',['home']],['التحكم المباشر',['sen
 const go=k=>{page=k;localStorage.p=k;menuOn=false;draw()};
 async function draw(){const A=$('#app');A.innerHTML='';
  if(!token){const p=H('input',{type:'password',placeholder:'كلمة المرور'});const enter=async()=>{const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:p.value})}).then(r=>r.json());if(r.token){token=r.token;localStorage.t=token;draw()}else toast(r.error)};p.onkeydown=e=>e.key==='Enter'&&enter();
-  A.append(H('div',{class:'card login'},H('h2',{},'D7h Dashboard'),H('p',{},'سجّل دخولك للتحكم بالبوت'),p,H('div',{style:'height:14px'}),H('button',{class:'btn',style:'width:100%',onclick:enter},'دخول')));return}
+  p.setAttribute('autocapitalize','off');p.setAttribute('autocomplete','current-password');p.setAttribute('dir','auto');
+  const eye=H('button',{class:'btn g',style:'width:100%;margin-top:8px',onclick:()=>{p.type=p.type==='password'?'text':'password';p.focus()}},'إظهار / إخفاء (للكتابة بالعربي)');
+  A.append(H('div',{class:'card login'},H('h2',{},'D7h Dashboard'),H('p',{},'سجّل دخولك للتحكم بالبوت'),p,eye,H('div',{style:'height:14px'}),H('button',{class:'btn',style:'width:100%',onclick:enter},'دخول')));return}
  const gs=await api('GET','/api/guilds');if(!G||!gs.find(g=>g.id===G))G=gs.find(g=>g.id===localStorage.g)?.id||gs[0]?.id;
  if(!G){A.append(H('div',{class:'empty'},'البوت مو في أي سيرفر'));return}
  D=await api('GET','/api/g/'+G);if(!P[page])page='home';
