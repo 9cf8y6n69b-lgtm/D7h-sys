@@ -244,10 +244,19 @@ P.bot=['حالة البوت','bot',()=>{const b=H('div');api('GET','/api/bot').t
 const GROUPS=[['الرئيسية',['home']],['التحكم المباشر',['send','mod','exec']],['الإعدادات',['general','cmds']],['الحماية',['protect','logs','jail']],['الأنظمة',['welcome','replies','auto','tickets','custom']],['البوت',['bot']]];
 const go=k=>{page=k;localStorage.p=k;menuOn=false;draw()};
 async function draw(){const A=$('#app');A.innerHTML='';
- if(!token){const p=H('input',{type:'password',placeholder:'كلمة المرور'});const enter=async()=>{const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:p.value})}).then(r=>r.json());if(r.token){token=r.token;localStorage.t=token;draw()}else toast(r.error)};p.onkeydown=e=>e.key==='Enter'&&enter();
-  p.setAttribute('autocapitalize','off');p.setAttribute('autocomplete','current-password');p.setAttribute('dir','auto');
-  const eye=H('button',{class:'btn g',style:'width:100%;margin-top:8px',onclick:()=>{p.type=p.type==='password'?'text':'password';p.focus()}},'إظهار / إخفاء (للكتابة بالعربي)');
-  A.append(H('div',{class:'card login'},H('h2',{},'D7h Dashboard'),H('p',{},'سجّل دخولك للتحكم بالبوت'),p,eye,H('div',{style:'height:14px'}),H('button',{class:'btn',style:'width:100%',onclick:enter},'دخول')));return}
+ if(!token){
+  // خانة نصية عادية (مو password) والاخفاء بالـ CSS
+  const p=H('input',{type:'text',placeholder:'كلمة المرور',autocomplete:'off',autocorrect:'off',autocapitalize:'off',spellcheck:'false',style:'-webkit-text-security:disc;font-size:16px;-webkit-user-select:text;user-select:text'});
+  const send=async body=>{try{const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json());if(r.token){token=r.token;localStorage.t=token;draw()}else toast(r.error)}catch{toast('ما قدرت أتصل بالبوت')}};
+  const enter=()=>send({password:p.value});p.onkeydown=e=>e.key==='Enter'&&enter();
+  const alt=(t,fn)=>H('button',{class:'btn g',style:'width:100%;margin-top:8px',onclick:fn},t);
+  const code=new URLSearchParams(location.hash.slice(1)).get('login');
+  A.append(H('div',{class:'card login'},H('h2',{},'D7h Dashboard'),H('p',{},'اكتب !dashboard بالديسكورد ويوصلك رابط دخول بالخاص'),p,
+   alt('لصق كلمة المرور',async()=>{try{p.value=(await navigator.clipboard.readText()).trim()}catch{toast('ما قدرت ألصق')}}),
+   alt('إظهار / إخفاء',()=>{p.style.webkitTextSecurity=p.style.webkitTextSecurity==='none'?'disc':'none'}),
+   H('div',{style:'height:14px'}),H('button',{class:'btn',style:'width:100%',onclick:enter},'دخول')));
+  if(code){history.replaceState(null,'',location.pathname);send({code})}
+  return}
  const gs=await api('GET','/api/guilds');if(!G||!gs.find(g=>g.id===G))G=gs.find(g=>g.id===localStorage.g)?.id||gs[0]?.id;
  if(!G){A.append(H('div',{class:'empty'},'البوت مو في أي سيرفر'));return}
  D=await api('GET','/api/g/'+G);if(!P[page])page='home';
@@ -257,5 +266,7 @@ async function draw(){const A=$('#app');A.innerHTML='';
  const menu=H('div',{class:'menu'+(menuOn?' on':'')},GROUPS.map(([g,ks])=>[H('h4',{},g),ks.map(k=>H('button',{class:k===page?'on':'',onclick:()=>go(k)},ico(P[k][1]),P[k][0]))]));
  const sel=H('select',{onchange:e=>{G=e.target.value;localStorage.g=G;draw()}},gs.map(g=>H('option',{value:g.id,selected:g.id===G},g.name)));
  A.append(H('div',{class:'top'},burger,H('div',{class:'brand'},H('b',{},'D7h'),H('small',{},P[page][0])),sel,H('button',{class:'out',onclick:()=>{token='';localStorage.t='';draw()}},'خروج')),veil,menu,H('main',{},P[page][2]()));}
+if(location.hash.startsWith('#login='))token='';
+addEventListener('hashchange',()=>{if(location.hash.startsWith('#login=')){token='';draw()}});
 draw();
 </script></body></html>
