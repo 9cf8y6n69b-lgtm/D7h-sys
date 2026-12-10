@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>D7h Dashboard</title>
+<style>
+:root{--bg:#0b0b0c;--p:#161617;--p2:#202022;--b:#333;--t:#f2f2f2;--m:#9a9a9a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font-family:system-ui,"Segoe UI",Tahoma,sans-serif}
+header{display:flex;gap:10px;align-items:center;padding:12px 16px;background:var(--p);border-bottom:1px solid var(--b);position:sticky;top:0;z-index:5}
+header b{flex:1}main{display:flex;min-height:calc(100vh - 56px)}nav{width:190px;background:var(--p);border-left:1px solid var(--b);padding:8px;flex-shrink:0}
+nav button{display:block;width:100%;text-align:right;margin:2px 0;background:none;border:0;color:var(--m);padding:10px;border-radius:8px;font:inherit;cursor:pointer}
+nav button.on,nav button:hover{background:var(--p2);color:var(--t)}section{flex:1;padding:16px;max-width:900px}
+.f{background:var(--p);border:1px solid var(--b);border-radius:12px;padding:12px;margin-bottom:10px}.f>label{display:block;color:var(--m);font-size:13px;margin-bottom:6px}
+input,select,textarea{width:100%;background:var(--p2);color:var(--t);border:1px solid var(--b);border-radius:8px;padding:9px;font:inherit}
+select[multiple]{height:130px}textarea{min-height:90px}input[type=checkbox]{width:auto;transform:scale(1.4)}
+button.s{background:#ddd;color:#000;border:0;border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}button.d{background:#3a1b1b;color:#f99;border:0;border-radius:8px;padding:6px 10px;cursor:pointer}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:140px}#toast{position:fixed;bottom:16px;left:16px;background:#ddd;color:#000;padding:8px 14px;border-radius:8px;opacity:0;transition:.3s}#toast.on{opacity:1}
+.login{max-width:320px;margin:20vh auto;padding:20px}h3{margin:6px 0 12px}small{color:var(--m)}
+@media(max-width:700px){main{flex-direction:column}nav{width:100%;display:flex;overflow-x:auto;border:0}nav button{white-space:nowrap;width:auto}}
+</style></head><body>
+<div id="app"></div><div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s),H=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){k.startsWith('on')?e[k]=a[k]:k==='value'?e.value=a[k]:e.setAttribute(k,a[k])}c.flat().forEach(x=>e.append(x?.nodeType?x:(x??'')));return e};
+let token=localStorage.t||'',G=null,D=null,tab='general';
+const api=(m,u,b)=>fetch(u,{method:m,headers:{'content-type':'application/json','x-token':token},body:b&&JSON.stringify(b)}).then(async r=>{if(r.status===401){token='';localStorage.t='';draw();throw 0}return r.json()});
+const toast=t=>{const e=$('#toast');e.textContent=t;e.className='on';setTimeout(()=>e.className='',1500)};
+const get=(o,p)=>p.split('.').reduce((a,k)=>a?.[k],o);
+function set(p,v){const k=p.split('.');let o=D.config;k.slice(0,-1).forEach(x=>o=o[x]??={});o[k.at(-1)]=v;api('PUT','/api/g/'+G,{path:p,value:v}).then(()=>toast('تم الحفظ ✓')).catch(()=>toast('فشل الحفظ'))}
+const opts=(list,sel,empty)=>[H('option',{value:''},empty||'— بدون —'),...list.map(x=>{const o=H('option',{value:x.id},x.name);if(sel?.includes?.(x.id)||sel===x.id)o.selected=true;return o})];
+const R=()=>D.meta.roles,C=()=>D.meta.channels.map(c=>({id:c.id,name:(c.type===2?'🔊 ':c.type===4?'📁 ':'# ')+c.name}));
+// ---- مولدات الحقول ----
+const F={
+ text:(l,p)=>fld(l,H('input',{value:get(D.config,p)??'',onchange:e=>set(p,e.target.value)})),
+ num:(l,p)=>fld(l,H('input',{type:'number',value:get(D.config,p)??0,onchange:e=>set(p,+e.target.value)})),
+ bool:(l,p)=>fld(l,H('input',{type:'checkbox',...(get(D.config,p)?{checked:''}:{}),onchange:e=>set(p,e.target.checked)})),
+ role:(l,p)=>fld(l,H('select',{onchange:e=>set(p,e.target.value||null)},opts(R(),get(D.config,p)))),
+ roles:(l,p)=>fld(l,H('select',{multiple:'',onchange:e=>set(p,[...e.target.selectedOptions].map(o=>o.value))},opts(R(),get(D.config,p)||[]).slice(1))),
+ chan:(l,p)=>fld(l,H('select',{onchange:e=>set(p,e.target.value||null)},opts(C(),get(D.config,p)))),
+ chans:(l,p)=>fld(l,H('select',{multiple:'',onchange:e=>set(p,[...e.target.selectedOptions].map(o=>o.value))},opts(C(),get(D.config,p)||[]).slice(1))),
+ lines:(l,p)=>fld(l,H('textarea',{onchange:e=>set(p,e.target.value.split('\n').map(s=>s.trim()).filter(Boolean))},(get(D.config,p)||[]).join('\n'))),
+ sel:(l,p,o)=>fld(l,H('select',{onchange:e=>set(p,e.target.value)},o.map(([v,t])=>{const x=H('option',{value:v},t);if(get(D.config,p)===v)x.selected=true;return x}))),
+};
+const fld=(l,i)=>H('div',{class:'f'},H('label',{},l),i);
+function perms(){return[H('small',{},'اختر الرتب المسموح لها بكل أمر. الأمر بدون رتب = للأدمن فقط. ثبت Ctrl/⌘ لاختيار أكثر من رتبة.'),...D.meta.commands.map(c=>fld(c.name+' ('+c.category+')',H('select',{multiple:'',onchange:e=>set('perms.'+c.name,[...e.target.selectedOptions].map(o=>o.value))},opts(R(),D.config.perms[c.name]||[]).slice(1))))]}
+function aliases(){const a=D.config.aliases;return[fld('الاختصارات (اختصار=الأمر في كل سطر)',H('textarea',{onchange:e=>{const o={};e.target.value.split('\n').forEach(l=>{const[k,v]=l.split('=').map(s=>s.trim());if(k&&v)o[k.toLowerCase()]=v});set('aliases',o)}},Object.entries(a).map(([k,v])=>k+'='+v).join('\n')))]}
+function replies(){return[fld('الردود التلقائية (الكلمة | الرد — في كل سطر)',H('textarea',{onchange:e=>set('autoreplies',e.target.value.split('\n').map(l=>{const[t,...r]=l.split('|');return{t:(t||'').trim(),r:r.join('|').trim()}}).filter(x=>x.t&&x.r))},D.config.autoreplies.map(a=>a.t+' | '+a.r).join('\n')))]}
+function logs(){return[F.chan('كل اللوقات (افتراضي)','logs.all'),...Object.entries(D.meta.logTypes).map(([k,v])=>fld(v+' ('+k+')',H('select',{onchange:e=>{const t={...D.config.logs.types};e.target.value?t[k]=e.target.value:delete t[k];set('logs.types',t)}},opts(C(),D.config.logs.types[k]))))]}
+function cats(){const T=D.config.tickets,save=()=>set('tickets.cats',T.cats),box=H('div');
+ const draw=()=>{box.innerHTML='';T.cats.forEach((c,i)=>box.append(H('div',{class:'f'},H('div',{class:'row'},
+  H('input',{value:c.name,placeholder:'الاسم',onchange:e=>{c.name=e.target.value;save()}}),
+  H('input',{value:c.desc||'',placeholder:'الوصف (اختياري)',onchange:e=>{c.desc=e.target.value;save()}}),
+  H('select',{onchange:e=>{c.emoji=e.target.value;save()}},[H('option',{value:''},'بدون ايموجي'),...D.meta.emojis.map(m=>{const o=H('option',{value:m.str},m.name);if(c.emoji===m.str)o.selected=true;return o})])),
+  H('div',{class:'row',style:'margin-top:8px'},H('select',{multiple:'',onchange:e=>{c.roles=[...e.target.selectedOptions].map(o=>o.value);save()}},opts(R(),c.roles).slice(1)),H('button',{class:'d',onclick:()=>{T.cats.splice(i,1);save();draw()}},'حذف القسم')))))};
+ draw();return[F.chan('روم طلبات التكت','tickets.requests'),F.chan('روم لوقات التكت (النسخ)','tickets.log'),F.chan('الكاتيجوري (يفتح فيه التكت)','tickets.category'),F.sel('نوع اللوحة','tickets.mode',[['select','قائمة منسدلة'],['button','أزرار']]),
+ F.text('صورة اللوحة (رابط، فاضي = الافتراضية)','tickets.panelImage'),F.text('صورة داخل التكت (رابط)','tickets.insideImage'),F.text('صورة رسالة الطلبات (رابط)','tickets.requestImage'),H('h3',{},'الأقسام'),box,
+ H('button',{class:'s',onclick:()=>{T.cats.push({id:Date.now().toString(36),name:'قسم جديد',desc:'',emoji:'',roles:[]});save();draw()}},'+ إضافة قسم'),H('p',{},H('small',{},'بعد التعديل أرسل لوحة جديدة بالأمر ticketpanel'))]}
+function bot(){const b=H('div');api('GET','/api/bot').then(s=>{const t=H('select',{},['playing','streaming','watching','listening','competing'].map(x=>{const o=H('option',{value:x},x);if(s.type===x)o.selected=true;return o})),x=H('input',{value:s.text||'',placeholder:'النص'}),u=H('input',{value:s.url||'',placeholder:'رابط البث (twitch/youtube) للـ streaming'});
+ b.append(fld('النوع',t),fld('النص',x),fld('رابط البث',u),H('button',{class:'s',onclick:()=>api('PUT','/api/bot',{type:t.value,text:x.value,url:u.value}).then(()=>toast('تم'))},'حفظ'),' ',H('button',{class:'d',onclick:()=>api('PUT','/api/bot',{}).then(()=>toast('تم'))},'إزالة الحالة'))});return[b]}
+const TABS={
+ general:['عام',()=>[F.text('البادئة','prefix'),F.role('الرتبة العليا (تستخدم كل الأوامر)','highRole'),F.role('رتبة التحذير','warnRole'),F.role('رتبة الصور','special.images'),F.role('رتبة الهير','special.here'),F.role('رتبة اللايف','special.live')]],
+ perms:['صلاحيات الأوامر',perms],aliases:['الاختصارات',aliases],
+ protect:['الحماية',()=>[...[['badwords','فلتر الكلمات'],['spam','السبام'],['invites','دعوات السيرفر'],['links','الروابط الخارجية'],['repeat','تكرار الكلام'],['imgmulti','نفس الصورة في أكثر من روم']].map(([k,n])=>F.bool(n,'protect.'+k+'.on')),
+  F.num('السبام: عدد الرسائل','protect.spam.count'),F.num('السبام: خلال كم ثانية','protect.spam.secs'),F.num('السبام: مدة التايم أوت (دقيقة)','protect.spam.timeoutMin'),F.num('تكرار الكلام: عدد المرات','protect.repeat.count'),
+  F.lines('الكلمات الممنوعة (كلمة في كل سطر)','protect.badwords.list'),F.lines('الروابط المسموحة (دومين في كل سطر)','protect.links.allow'),F.roles('رتب معفاة','protect.exemptRoles'),F.chans('رومات معفاة','protect.exemptChannels')]],
+ logs:['اللوقات',logs],
+ welcome:['الترحيب',()=>[F.chan('روم الترحيب','welcome.channel'),F.num('مركز الصورة X','welcome.pos.x'),F.num('مركز الصورة Y','welcome.pos.y'),F.num('قطر الصورة','welcome.pos.size'),F.text('رسالة الخاص ({user} {server})','welcome.dm'),F.roles('رتب تلقائية عند الدخول','welcome.autoroles'),F.bool('استرجاع الرتب عند العودة','welcome.restore')]],
+ replies:['الردود التلقائية',replies],
+ auto:['الخط والرياكشن',()=>[F.chans('رومات الخط التلقائي','autoline.channels'),F.text('رابط صورة الخط (فاضي = الافتراضي)','autoline.image'),H('small',{},'الرياكشن التلقائي من الأمر autoreact')]],
+ bl:['البلاك ليست',()=>[F.role('رتبة البلاك ليست','blacklist.role'),F.roles('رتب معفاة','blacklist.exemptRoles'),H('small',{},'الإعفاء والإضافة للأشخاص من الأوامر')]],
+ prison:['السجن',()=>[F.role('رتبة السجن','prison.role'),F.chan('روم السجن الصوتي','prison.voice'),H('small',{},'جهز السجن من الأمر setprison لتطبيق الصلاحيات على الرومات')]],
+ custom:['الرتب المخصصة',()=>[F.chan('روم "رولي"','custom.room'),F.role('رتبة المرجع (الرتب الجديدة تحتها)','custom.anchor')]],
+ tickets:['التكت',cats],bot:['حالة البوت',bot],
+};
+async function draw(){const A=$('#app');A.innerHTML='';
+ if(!token){const p=H('input',{type:'password',placeholder:'كلمة المرور'});A.append(H('div',{class:'login f'},H('h3',{},'لوحة التحكم'),p,H('p'),H('button',{class:'s',onclick:async()=>{const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:p.value})}).then(r=>r.json());if(r.token){token=r.token;localStorage.t=token;draw()}else toast(r.error)}},'دخول')));return}
+ const gs=await api('GET','/api/guilds');if(!G||!gs.find(g=>g.id===G))G=localStorage.g&&gs.find(g=>g.id===localStorage.g)?localStorage.g:gs[0]?.id;
+ if(!G){A.append(H('p',{},'البوت مو في أي سيرفر'));return}
+ D=await api('GET','/api/g/'+G);
+ const sel=H('select',{style:'max-width:220px',onchange:e=>{G=e.target.value;localStorage.g=G;draw()}},gs.map(g=>{const o=H('option',{value:g.id},g.name);if(g.id===G)o.selected=true;return o}));
+ A.append(H('header',{},H('b',{},'D7h Dashboard'),sel,H('button',{class:'d',onclick:()=>{token='';localStorage.t='';draw()}},'خروج')),
+  H('main',{},H('nav',{},Object.entries(TABS).map(([k,[n]])=>H('button',{class:k===tab?'on':'',onclick:()=>{tab=k;draw()}},n))),H('section',{},H('h3',{},TABS[tab][0]),TABS[tab][1]())));}
+draw();
+</script></body></html>
