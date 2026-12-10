@@ -248,10 +248,10 @@ async function draw(){const A=$('#app');A.innerHTML='';
   // خانة نصية عادية (مو password) والاخفاء بالـ CSS
   const p=H('input',{type:'text',placeholder:'كلمة المرور',autocomplete:'off',autocorrect:'off',autocapitalize:'off',spellcheck:'false',style:'-webkit-text-security:disc;font-size:16px;-webkit-user-select:text;user-select:text'});
   const send=async body=>{try{const r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json());if(r.token){token=r.token;localStorage.t=token;draw()}else toast(r.error)}catch{toast('ما قدرت أتصل بالبوت')}};
-  const enter=()=>send({password:p.value});p.onkeydown=e=>e.key==='Enter'&&enter();
+  const enter=()=>send({password:p.value});p.onkeydown=e=>{if(e.key==='Enter')enter()};
   const alt=(t,fn)=>H('button',{class:'btn g',style:'width:100%;margin-top:8px',onclick:fn},t);
-  const code=new URLSearchParams(location.hash.slice(1)).get('login');
-  A.append(H('div',{class:'card login'},H('h2',{},'D7h Dashboard'),H('p',{},'اكتب !dashboard بالديسكورد ويوصلك رابط دخول بالخاص'),p,
+    const code=new URLSearchParams(location.hash.slice(1)).get('login');
+  A.append(H('div',{class:'card login'},H('h2',{},'D7h Dashboard'),H('p',{},'سجّل دخولك للتحكم بالبوت'),p,
    alt('لصق كلمة المرور',async()=>{try{p.value=(await navigator.clipboard.readText()).trim()}catch{toast('ما قدرت ألصق')}}),
    alt('إظهار / إخفاء',()=>{p.style.webkitTextSecurity=p.style.webkitTextSecurity==='none'?'disc':'none'}),
    H('div',{style:'height:14px'}),H('button',{class:'btn',style:'width:100%',onclick:enter},'دخول')));
