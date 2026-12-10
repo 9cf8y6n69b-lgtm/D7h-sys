@@ -79,11 +79,11 @@ let token=localStorage.t||'',G=null,D=null,OV=null,page=localStorage.p||'home',m
 const api=(m,u,b)=>fetch(u,{method:m,headers:{'content-type':'application/json','x-token':token},body:b&&JSON.stringify(b)}).then(r=>{if(r.status===401){token='';localStorage.t='';draw();throw 0}return r.json()});
 const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),1500)};
 const get=(o,p)=>p.split('.').reduce((a,k)=>a?.[k],o);
-function set(p,v){const k=p.split('.');let o=D.config;k.slice(0,-1).forEach(x=>o=o[x]??={});o[k.at(-1)]=v;api('PUT','/api/g/'+G,{path:p,value:v}).then(r=>toast(r.error?'ما انحفظ':'تم الحفظ ✓')).catch(()=>{})}
-const R=()=>D.meta.roles,ONLY=t=>D.meta.channels.filter(c=>t.includes(c.type)).map(c=>({id:c.id,name:(c.type===2?'🔊 ':c.type===4?'📁 ':'# ')+c.name})),C=()=>ONLY([0,2,4,5,13]);
+function set(p,v){const k=p.split('.');let o=D.config;k.slice(0,-1).forEach(x=>o=o[x]??={});o[k.at(-1)]=v;api('PUT','/api/g/'+G,{path:p,value:v}).then(r=>toast(r.error?'ما انحفظ':'تم الحفظ')).catch(()=>{})}
+const R=()=>D.meta.roles,ONLY=t=>D.meta.channels.filter(c=>t.includes(c.type)).map(c=>({id:c.id,name:(c.type===2?'صوتي: ':c.type===4?'تصنيف: ':'# ')+c.name})),C=()=>ONLY([0,2,4,5,13]);
 const TXT=()=>ONLY([0,5]);
 /* تنفيذ أوامر */
-async function run(cmd,options,channel,box,btn){if(btn)btn.disabled=true;try{const r=await api('POST','/api/g/'+G+'/run',{cmd,options,channel});toast(r.ok?'تم ✓':'فشل');if(box){box.className='res '+(r.ok?'ok':'err');box.textContent=r.text.replace(/<@!?(\d+)>/g,'@$1').replace(/<#(\d+)>/g,m=>'#'+(D.meta.channels.find(c=>c.id===m.slice(2,-1))?.name||'روم')).replace(/<@&(\d+)>/g,m=>'@'+(D.meta.roles.find(c=>c.id===m.slice(3,-1))?.name||'رتبة')).replace(/<t:\d+(:\w)?>/g,'')}return r}finally{if(btn)btn.disabled=false}}
+async function run(cmd,options,channel,box,btn){if(btn)btn.disabled=true;try{const r=await api('POST','/api/g/'+G+'/run',{cmd,options,channel});toast(r.ok?'تم':'فشل');if(box){box.className='res '+(r.ok?'ok':'err');box.textContent=r.text.replace(/<@!?(\d+)>/g,'@$1').replace(/<#(\d+)>/g,m=>'#'+(D.meta.channels.find(c=>c.id===m.slice(2,-1))?.name||'روم')).replace(/<@&(\d+)>/g,m=>'@'+(D.meta.roles.find(c=>c.id===m.slice(3,-1))?.name||'رتبة')).replace(/<t:\d+(:\w)?>/g,'')}return r}finally{if(btn)btn.disabled=false}}
 /* مكونات */
 const field=(l,i,d)=>H('div',{class:'f'},l&&H('label',{},l),i,d&&H('div',{class:'d'},d));
 const card=(t,...c)=>H('div',{class:'card'},t&&H('h3',{},t),...c);
@@ -141,7 +141,7 @@ P.mod=['إدارة الأعضاء','users',()=>{let U=null;const prof=H('div'),r
  const need=()=>U?true:(toast('اختر عضو أول'),false);
  const act=(label,cmd,opts,cls='g',conf)=>H('button',{class:'btn '+cls,onclick:async e=>{if(!need())return;if(conf&&!confirm(conf+' '+U.name+'؟'))return;await run(cmd,opts(),null,res,e.currentTarget);showProf();loadLists()}},label);
  const showProf=async()=>{if(!U)return;const m=await api('GET',`/api/g/${G}/member/${U.id}`);prof.innerHTML='';prof.append(H('div',{class:'prof'},H('img',{src:m.avatar}),H('div',{style:'flex:1;min-width:150px'},H('b',{},m.name),H('div',{style:'color:var(--m);font-size:13px;direction:ltr;text-align:right'},m.tag+' • '+m.id),
-   H('div',{},H('span',{class:'tag'},'انضم '+new Date(m.joined).toLocaleDateString('ar')),H('span',{class:'tag'},m.roles.length+' رتبة'),m.warns?H('span',{class:'tag y'},m.warns+' تحذير'):'',m.blacklisted?H('span',{class:'tag r'},'بلاك ليست'):'',m.jailed?H('span',{class:'tag r'},'مسجون'):'',m.timeout?H('span',{class:'tag y'},'تايم أوت'):'',m.voice?H('span',{class:'tag'},'🔊 '+m.voice):'')))) };
+   H('div',{},H('span',{class:'tag'},'انضم '+new Date(m.joined).toLocaleDateString('ar')),H('span',{class:'tag'},m.roles.length+' رتبة'),m.warns?H('span',{class:'tag y'},m.warns+' تحذير'):'',m.blacklisted?H('span',{class:'tag r'},'بلاك ليست'):'',m.jailed?H('span',{class:'tag r'},'مسجون'):'',m.timeout?H('span',{class:'tag y'},'تايم أوت'):'',m.voice?H('span',{class:'tag'},'فويس: '+m.voice):'')))) };
  const picker=memberPicker(m=>{U=m;showProf()});
  const loadLists=async()=>{const L=await api('GET',`/api/g/${G}/lists`),N=id=>L.names[id]||id;lists.innerHTML='';
   const tbl=(h,rows)=>rows.length?H('table',{class:'tbl'},H('tr',{},h.map(x=>H('th',{},x))),rows):H('div',{class:'empty'},'لا شي');
@@ -226,7 +226,12 @@ P.auto=['الخط والرياكشن','zap',()=>{const box=H('div'),O=()=>D.conf
 P.jail=['البلاك ليست والسجن','lock',()=>[head('البلاك ليست والسجن','التجهيز من صفحة الإرسال، والإدارة من صفحة الأعضاء'),
  card('البلاك ليست',hint('العضو فيها ما يشوف أي روم، والرتبة ترجع له لو طلع ودخل'),H('div',{class:'grid'},pick('رتبة البلاك ليست','blacklist.role',R()),chips('رتب معفاة','blacklist.exemptRoles',R()))),
  card('السجن',hint('المؤقت يحسب فقط وهو داخل روم السجن'),H('div',{class:'grid'},pick('رتبة السجن','prison.role',R()),pick('الروم الصوتي للسجن','prison.voice',ONLY([2]))))]];
-P.tickets=['التكت','ticket',()=>{const T=D.config.tickets,box=H('div'),save=()=>set('tickets.cats',T.cats);
+P.tickets=['التكت','ticket',()=>{const T=D.config.tickets,box=H('div'),save=()=>set('tickets.cats',T.cats);T.transfers||=[];T.staffRoles||=[];
+ const tbox=H('div'),tsave=()=>set('tickets.transfers',T.transfers),tdraw=()=>{tbox.innerHTML='';T.transfers.forEach((c,i)=>tbox.append(card(null,H('div',{class:'grid'},
+   field('اسم القسم',H('input',{type:'text',value:c.name,onchange:e=>{c.name=e.target.value||'قسم';tsave()}})),
+   field('الرتبة الخاصة',chipsCore(R(),()=>c.roles,v=>{c.roles=v;tsave()}))),
+   H('div',{style:'margin-top:10px'},H('button',{class:'btn r',onclick:()=>{T.transfers.splice(i,1);tsave();tdraw()}},'حذف')))))};
+ tdraw();
  const render=()=>{box.innerHTML='';if(!T.cats.length)box.append(H('div',{class:'empty'},'ما فيه أقسام'));
   T.cats.forEach((c,i)=>box.append(card(null,H('div',{class:'grid'},
    field('اسم القسم',H('input',{type:'text',value:c.name,onchange:e=>{c.name=e.target.value;save()}})),
@@ -237,10 +242,12 @@ P.tickets=['التكت','ticket',()=>{const T=D.config.tickets,box=H('div'),save
  render();return[head('التكت','كل الصور تنرسل كصورة عادية بدون ايمبيد'),
  card('الرومات',H('div',{class:'grid'},pick('روم طلبات التكت','tickets.requests',TXT()),pick('روم نسخ المحادثات','tickets.log',TXT()),pick('الكاتيجوري','tickets.category',ONLY([4]),'يفتح فيه التكت'),choose('شكل اللوحة','tickets.mode',[['select','قائمة منسدلة'],['button','أزرار']]))),
  card('الصور',hint('اتركها فاضية للصور الافتراضية'),H('div',{class:'grid'},text('صورة اللوحة (رابط)','tickets.panelImage'),text('صورة داخل التكت (رابط)','tickets.insideImage'),text('صورة رسالة الطلبات (رابط)','tickets.requestImage'))),
+ card('رتب الإدارة',chips('تنمنشن على الطلبات، وما يشوف التكت إلا اللي يقبله','tickets.staffRoles',R())),
+ H('h3',{style:'margin:20px 0 10px'},'أقسام التحويل'),tbox,H('button',{class:'btn',onclick:()=>{T.transfers.push({id:'tr'+Date.now().toString(36),name:'قسم تحويل',roles:[]});tsave();tdraw()}},'＋ إضافة قسم تحويل'),
  H('h3',{style:'margin:20px 0 10px'},'الأقسام'),box,H('div',{class:'row'},H('button',{class:'btn',onclick:()=>{T.cats.push({id:Date.now().toString(36),name:'قسم جديد',desc:'',emoji:'',roles:[]});save();render()}},'＋ إضافة قسم'),H('button',{class:'btn g',onclick:()=>go('send')},ico('send'),'إرسال اللوحة'))]}];
 P.custom=['الرتب المخصصة','star',()=>[head('الرتب المخصصة','العضو يكتب "رولي" ويتحكم برتبته'),card(null,H('div',{class:'grid'},pick('روم "رولي"','custom.room',TXT()),pick('رتبة المرجع','custom.anchor',R(),'الرتب الجديدة تنحط تحتها مباشرة')))]];
 P.bot=['حالة البوت','bot',()=>{const b=H('div');api('GET','/api/bot').then(s=>{const t=H('select',{},[['playing','يلعب'],['streaming','بث'],['watching','يشاهد'],['listening','يستمع'],['competing','يتنافس']].map(([v,n])=>H('option',{value:v,selected:s.type===v},n))),x=H('input',{type:'text',value:s.text||''}),u=H('input',{type:'text',value:s.url||''});
- b.append(card(null,H('div',{class:'grid'},field('النوع',t),field('النص',x),field('رابط البث (تويتش/يوتيوب)',u)),H('div',{class:'row',style:'margin-top:14px'},H('button',{class:'btn',onclick:()=>api('PUT','/api/bot',{type:t.value,text:x.value,url:u.value}).then(()=>toast('تم ✓'))},'حفظ'),H('button',{class:'btn r',onclick:()=>api('PUT','/api/bot',{}).then(()=>toast('تم ✓'))},'إزالة الحالة'))))});return[head('حالة البوت'),b]}];
+ b.append(card(null,H('div',{class:'grid'},field('النوع',t),field('النص',x),field('رابط البث (تويتش/يوتيوب)',u)),H('div',{class:'row',style:'margin-top:14px'},H('button',{class:'btn',onclick:()=>api('PUT','/api/bot',{type:t.value,text:x.value,url:u.value}).then(()=>toast('تم'))},'حفظ'),H('button',{class:'btn r',onclick:()=>api('PUT','/api/bot',{}).then(()=>toast('تم'))},'إزالة الحالة'))))});return[head('حالة البوت'),b]}];
 const GROUPS=[['الرئيسية',['home']],['التحكم المباشر',['send','mod','exec']],['الإعدادات',['general','cmds']],['الحماية',['protect','logs','jail']],['الأنظمة',['welcome','replies','auto','tickets','custom']],['البوت',['bot']]];
 const go=k=>{page=k;localStorage.p=k;menuOn=false;draw()};
 async function draw(){const A=$('#app');A.innerHTML='';
